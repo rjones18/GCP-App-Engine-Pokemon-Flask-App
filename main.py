@@ -56,6 +56,37 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/team")
+def team_page():
+    return render_template("team.html")
+
+
+@app.route("/api/team")
+def team():
+    raw = [q for q in request.args.get("members", "").split(",") if q.strip()]
+    if len(raw) > pokeapi.MAX_TEAM:
+        return jsonify(error=f"A team can have at most {pokeapi.MAX_TEAM} Pokémon."), 400
+    slugs = [pokeapi.normalize(q) for q in raw]
+    if any(not VALID_QUERY.match(s) for s in slugs):
+        return jsonify(error="Invalid Pokémon name in team."), 400
+
+    def load(slug):
+        try:
+            return pokeapi.team_member(slug), None
+        except pokeapi.NotFound:
+            return None, {"query": slug, "error": "Pokémon not found"}
+
+    try:
+        results = list(pokeapi._pool.map(load, slugs))
+        members = [m for m, _ in results if m]
+        errors = [e for _, e in results if e]
+        analysis = pokeapi.analyze_team(members) if members else None
+    except pokeapi.UpstreamError:
+        app.logger.exception("PokeAPI request failed for team %s", slugs)
+        return jsonify(error="PokeAPI is unavailable right now. Try again in a moment."), 502
+    return _cached(jsonify(members=members, errors=errors, analysis=analysis), seconds=3600)
+
+
 @app.route("/api/pokemon/<path:query>")
 def pokemon(query):
     slug = pokeapi.normalize(query)

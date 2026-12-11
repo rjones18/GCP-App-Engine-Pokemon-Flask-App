@@ -138,21 +138,25 @@ FIXTURES = {
         "double_damage_from": [{"name": "ground"}, {"name": "rock"}, {"name": "water"}],
         "half_damage_from": [{"name": n} for n in ("bug", "steel", "fire", "grass", "ice", "fairy")],
         "no_damage_from": [],
+        "double_damage_to": [{"name": n} for n in ("grass", "ice", "bug", "steel")],
     }},
     "type/flying": {"damage_relations": {
         "double_damage_from": [{"name": "rock"}, {"name": "electric"}, {"name": "ice"}],
         "half_damage_from": [{"name": "fighting"}, {"name": "bug"}, {"name": "grass"}],
         "no_damage_from": [{"name": "ground"}],
+        "double_damage_to": [{"name": n} for n in ("grass", "fighting", "bug")],
     }},
     "type/dragon": {"damage_relations": {
         "double_damage_from": [{"name": "ice"}, {"name": "dragon"}, {"name": "fairy"}],
         "half_damage_from": [{"name": n} for n in ("fire", "water", "grass", "electric")],
         "no_damage_from": [],
+        "double_damage_to": [{"name": "dragon"}],
     }},
     "type/psychic": {"damage_relations": {
         "double_damage_from": [{"name": "bug"}, {"name": "ghost"}, {"name": "dark"}],
         "half_damage_from": [{"name": "fighting"}, {"name": "psychic"}],
         "no_damage_from": [],
+        "double_damage_to": [{"name": "fighting"}, {"name": "poison"}],
     }},
 }
 
@@ -252,6 +256,46 @@ class MovesTest(PokeapiTestCase):
         data = pokeapi.get_moves("mega charizard x")
         self.assertIn("base form", data["note"])
         self.assertEqual(data["game"], "scarlet-violet")
+
+
+class TeamTest(PokeapiTestCase):
+    def team(self):
+        return [pokeapi.team_member(q) for q in ("charizard", "mega charizard x", "deoxys")]
+
+    def test_member_shape(self):
+        m = pokeapi.team_member("mega charizard x")
+        self.assertEqual((m["display"], m["form"], m["types"], m["id"]),
+                         ("Mega Charizard X", "charizard-mega-x", ["fire", "dragon"], 6))
+
+    def test_defense_and_warnings(self):
+        a = pokeapi.analyze_team(self.team())
+        rock = next(r for r in a["defense"] if r["type"] == "rock")
+        self.assertEqual(rock["multipliers"], [4, 2, 1])
+        self.assertEqual((rock["weak"], rock["resist"], rock["immune"]), (2, 0, 0))
+        ground = next(r for r in a["defense"] if r["type"] == "ground")
+        self.assertEqual((ground["weak"], ground["immune"]), (1, 1))  # Flying is immune
+        self.assertEqual([(w["type"], w["severity"]) for w in a["warnings"]], [("rock", "watch")])
+
+    def test_major_warning_when_three_weak_and_none_resist(self):
+        a = pokeapi.analyze_team([pokeapi.team_member("charizard")] * 3)
+        rock = next(w for w in a["warnings"] if w["type"] == "rock")
+        self.assertEqual((rock["weak"], rock["severity"]), (3, "major"))
+        self.assertEqual(a["warnings"][0]["severity"], "major")  # majors sort first
+
+    def test_severity_uses_weak_minus_resist(self):
+        # 3 Charizards + Mega Charizard X: all four are weak to Rock and none resist it -> major
+        team = [pokeapi.team_member("charizard")] * 3 + [pokeapi.team_member("mega charizard x")]
+        rows = {w["type"]: w for w in pokeapi.analyze_team(team)["warnings"]}
+        self.assertEqual((rows["rock"]["weak"], rows["rock"]["severity"]), (4, "major"))
+        # Electric: 3 weak (Charizard), Mega X resists -> net 2 -> only "watch"
+        self.assertEqual((rows["electric"]["weak"], rows["electric"]["resist"], rows["electric"]["severity"]), (3, 1, "watch"))
+
+    def test_stab_coverage(self):
+        cov = pokeapi.analyze_team(self.team())["coverage"]
+        self.assertEqual(cov["hits"]["fighting"], ["Charizard", "Deoxys"])
+        self.assertEqual(cov["hits"]["dragon"], ["Mega Charizard X"])
+        self.assertEqual(sorted(cov["gaps"]), sorted(["normal", "fire", "water", "electric", "ground", "flying",
+                                                      "psychic", "rock", "ghost", "dark", "fairy"]))
 
 
 class FormLabelTest(unittest.TestCase):
@@ -454,7 +498,7 @@ class RouteTest(PokeapiTestCase):
     def test_index_has_instructions(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("How to use the Pokédex", html)
-        self.assertEqual(html.count('class="step"'), 5)
+        self.assertEqual(html.count('class="step"'), 6)
         self.assertIn('data-try="charizard-mega-x"', html)
 
     def test_pokemon_found(self):
@@ -489,6 +533,25 @@ class RouteTest(PokeapiTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["game"], "red-blue")
         self.assertEqual(self.client.get("/api/moves/charizard?game=<x>").status_code, 400)
+
+    def test_team_endpoint(self):
+        resp = self.client.get("/api/team?members=charizard,mega-charizard-x,deoxys,missingno")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertEqual([m["form"] for m in data["members"]], ["charizard", "charizard-mega-x", "deoxys-normal"])
+        self.assertEqual(data["errors"], [{"query": "missingno", "error": "Pokémon not found"}])
+        self.assertEqual(data["analysis"]["warnings"][0]["type"], "rock")
+
+    def test_team_endpoint_limits(self):
+        self.assertEqual(self.client.get("/api/team?members=" + ",".join(["pikachu"] * 7)).status_code, 400)
+        self.assertEqual(self.client.get("/api/team?members=pikachu,<x>").status_code, 400)
+        empty = self.client.get("/api/team?members=").get_json()
+        self.assertEqual((empty["members"], empty["analysis"]), ([], None))
+
+    def test_team_page(self):
+        resp = self.client.get("/team")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('id="team-slots"', resp.get_data(as_text=True))
 
     def test_search_endpoint(self):
         resp = self.client.get("/api/search?q=pika")

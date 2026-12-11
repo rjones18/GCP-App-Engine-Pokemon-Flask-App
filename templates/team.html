@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team builder · Pokédex</title>
+  <meta name="description" content="Build a team of six Pokémon and see its shared weaknesses and type coverage.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=app_version) }}">
+  <script src="{{ url_for('static', filename='theme.js', v=app_version) }}"></script>
+</head>
+<body data-version="{{ app_version }}">
+  <header class="site-header">
+    <a class="brand" href="/"><span class="brand-ball" aria-hidden="true"></span>Pokédex</a>
+    <div class="header-right">
+      <nav class="site-nav" aria-label="Main">
+        <a href="/">Pokédex</a>
+        <a href="/team" aria-current="page">Team builder</a>
+      </nav>
+      <button id="theme-btn" type="button" class="theme-btn" aria-label="Color theme">🌓 Auto</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <h1 class="page-title">Team builder</h1>
+    <p class="lead">
+      Pick up to six Pokémon to see which types your team is weak to, which it resists, and which types its
+      own attacks can't hit super-effectively.
+    </p>
+
+    <form id="team-form" class="search" role="search" autocomplete="off">
+      <label for="team-input" class="visually-hidden">Add a Pokémon to your team</label>
+      <div class="combo">
+        <input id="team-input" type="text" placeholder="Add a Pokémon, e.g. Garchomp or Mega Charizard X"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="team-suggestions"
+               maxlength="40">
+        <ul id="team-suggestions" class="suggestions" role="listbox" hidden></ul>
+      </div>
+      <button type="submit" class="btn">Add</button>
+    </form>
+    <p id="team-status" class="status" role="status" aria-live="polite"></p>
+
+    <ol id="team-slots" class="team-slots" aria-label="Your team"></ol>
+
+    <div class="team-actions">
+      <button type="button" id="copy-link" class="chip-btn">🔗 Copy share link</button>
+      <button type="button" id="clear-team" class="chip-btn">Clear team</button>
+    </div>
+
+    <div id="analysis" class="team-analysis" hidden>
+      <section class="team-panel" aria-labelledby="warn-heading">
+        <h2 id="warn-heading">Weaknesses to watch</h2>
+        <div id="warnings" class="warnings"></div>
+      </section>
+
+      <section class="team-panel" aria-labelledby="defense-heading">
+        <h2 id="defense-heading">Defensive chart</h2>
+        <p class="note muted">How much damage each attacking type does to each team member.</p>
+        <div class="table-scroll"><table id="defense" class="defense-table"></table></div>
+      </section>
+
+      <section class="team-panel" aria-labelledby="coverage-heading">
+        <h2 id="coverage-heading">Offensive coverage</h2>
+        <p id="coverage-summary" class="note"></p>
+        <div id="coverage" class="coverage"></div>
+      </section>
+
+      <p class="note muted">
+        Based on types only. Abilities (like Levitate) aren't counted, and coverage assumes each Pokémon uses
+        attacks of its own types (STAB), not its full moveset.
+      </p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    Data from <a href="https://pokeapi.co">PokeAPI</a>. Unofficial fan project; Pokémon and its names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.
+  </footer>
+
+  <script src="{{ url_for('static', filename='team.js', v=app_version) }}"></script>
+</body>
+</html>

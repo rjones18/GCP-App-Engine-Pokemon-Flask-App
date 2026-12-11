@@ -11,7 +11,13 @@
 <body data-version="{{ app_version }}">
   <header class="site-header">
     <a class="brand" href="/"><span class="brand-ball" aria-hidden="true"></span>Pokédex</a>
-    <button id="theme-btn" type="button" class="theme-btn" aria-label="Color theme">🌓 Auto</button>
+    <div class="header-right">
+      <nav class="site-nav" aria-label="Main">
+        <a href="/" aria-current="page">Pokédex</a>
+        <a href="/team">Team builder</a>
+      </nav>
+      <button id="theme-btn" type="button" class="theme-btn" aria-label="Color theme">🌓 Auto</button>
+    </div>
   </header>
 
   <main class="page">
@@ -87,6 +93,12 @@
           <p><strong>Type matchups</strong> list what it's weak to, resists and is immune to. Tap any Pokémon in the
             <strong>Evolution</strong> chain to jump to it.</p>
         </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">👥</span>
+          <h3>Build a team</h3>
+          <p>Tap <strong>Add to team</strong> on any Pokémon, or open the <a href="/team">Team builder</a>, to pick six
+            and see your team's shared weaknesses and coverage gaps. Share it with one link.</p>
+        </li>
       </ol>
       <p class="tip muted">Tip: every Pokémon has its own link (for example <code>?p=charizard-mega-x</code>), so you can bookmark or share it.</p>
     </section>
@@ -99,6 +111,8 @@
             <button id="shiny-btn" type="button" class="chip-btn" aria-pressed="false">✨ Shiny</button>
             <button id="cry-btn" type="button" class="chip-btn">🔊 Cry</button>
             <button id="cry-legacy-btn" type="button" class="chip-btn" title="The original 8-bit cry">📻 Original cry</button>
+            <button id="team-btn" type="button" class="chip-btn team-btn" aria-pressed="false">➕ Add to team</button>
+            <a id="team-link" class="chip-btn team-link" href="/team" hidden>View team</a>
           </div>
         </figure>
 

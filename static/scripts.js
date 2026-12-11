@@ -76,6 +76,7 @@ function renderCard(p) {
   renderLocations(p);
 
   renderForms(p);
+  renderTeamButton();
   renderGallery();
   renderStats();
   renderMatchups(p.matchups);
@@ -667,6 +668,54 @@ function renderMoves() {
 
 $("moves-game").addEventListener("change", (e) => loadMoves(e.target.value));
 
+// ------------------------------------------------------------ team builder ---
+
+const TEAM_KEY = "team";
+const TEAM_MAX = 6;
+
+function readTeam() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TEAM_KEY) || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeTeam(team) {
+  try { localStorage.setItem(TEAM_KEY, JSON.stringify(team)); return true; } catch (e) { return false; }
+}
+
+function renderTeamButton() {
+  if (!current) return;
+  const team = readTeam();
+  const onTeam = team.includes(current.form);
+  const btn = $("team-btn");
+  btn.setAttribute("aria-pressed", String(onTeam));
+  btn.textContent = onTeam ? `✓ On team (${team.length}/${TEAM_MAX})` : "➕ Add to team";
+  btn.title = onTeam ? "Click to remove from your team" : "";
+  const link = $("team-link");
+  link.hidden = !team.length;
+  link.href = `/team?t=${team.map(encodeURIComponent).join(",")}`;
+}
+
+$("team-btn").addEventListener("click", () => {
+  if (!current) return;
+  let team = readTeam();
+  if (team.includes(current.form)) {
+    team = team.filter((f) => f !== current.form);
+    setStatus(`Removed ${current.display} from your team.`);
+  } else if (team.length >= TEAM_MAX) {
+    setStatus("Your team already has 6 Pokémon. Open the team builder to swap one out.", true);
+    return;
+  } else {
+    team.push(current.form);
+    setStatus(`Added ${current.display} to your team (${team.length}/${TEAM_MAX}).`);
+  }
+  if (!writeTeam(team)) setStatus("Couldn't save your team in this browser (storage is blocked).", true);
+  renderTeamButton();
+});
+
 // --------------------------------------------------------- Pokédex entries ---
 
 function renderFlavor(p) {
@@ -733,25 +782,6 @@ $("gallery-animated").addEventListener("click", (e) => {
   renderGallery();
 });
 
-// ------------------------------------------------------------- color theme ---
-
-const THEMES = [["auto", "🌓 Auto"], ["light", "☀️ Light"], ["dark", "🌙 Dark"]];
-
-function applyTheme(theme) {
-  if (theme === "auto") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
-  const [, label] = THEMES.find(([t]) => t === theme);
-  $("theme-btn").textContent = label;
-  $("theme-btn").setAttribute("aria-label", `Color theme: ${theme}. Click to change.`);
-}
-
-$("theme-btn").addEventListener("click", () => {
-  const now = document.documentElement.dataset.theme || "auto";
-  const next = THEMES[(THEMES.findIndex(([t]) => t === now) + 1) % THEMES.length][0];
-  try { localStorage.setItem("theme", next); } catch (e) { /* storage blocked: applies for this visit only */ }
-  applyTheme(next);
-});
-applyTheme(document.documentElement.dataset.theme || "auto");
 
 function showHome() {
   current = null;

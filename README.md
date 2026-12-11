@@ -20,6 +20,7 @@ A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python
 - **Abilities:** tap an ability to read what it does
 - **Where to find it:** exact wild locations for Red/Blue through Sword/Shield and their DLC (method, levels, rate, time/weather conditions), merged across paired versions; for the newest games (BDSP, Legends: Arceus, Scarlet/Violet, Legends: Z-A) it shows regional Pokédex membership plus a Bulbapedia link, since PokeAPI has no locations for them yet
 - **Breeding & training:** gender ratio, egg groups, egg cycles, catch rate (with approximate catch chance), base friendship, growth rate and EV yield
+- **Team builder (`/team`):** pick up to six Pokémon (or tap **Add to team** on any card) to see shared weaknesses ("weak to Electric: 5 members, 1 resists"), a full defensive chart, and STAB coverage gaps. The team lives in the URL, so one link shares it
 - **Type matchups:** 4×/2× weaknesses, ½×/¼× resistances and immunities, calculated for dual types
 - **Evolution chain:** includes branching lines (all eight Eevee evolutions) and how each evolution happens (Lv. 36, Water Stone, Trade, high friendship…). Click any stage to open it
 - **Shareable links:** `?p=charizard` opens straight to a Pokémon, and the back button works

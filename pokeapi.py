@@ -221,8 +221,8 @@ def resolve(query: str) -> tuple[str, str | None]:
 # Type matchups
 # --------------------------------------------------------------------------- #
 
-def defensive_matchups(defending_types: list[str]) -> dict[str, list[str]]:
-    """Group attacking types by damage multiplier against this type combination."""
+def defensive_multipliers(defending_types: list[str]) -> dict[str, float]:
+    """Damage multiplier each attacking type deals to this type combination."""
     multipliers = {t: 1.0 for t in TYPES}
     for t in defending_types:
         rel = _get_json(f"type/{t}")["damage_relations"]
@@ -230,6 +230,12 @@ def defensive_matchups(defending_types: list[str]) -> dict[str, list[str]]:
             for attacker in rel[key]:
                 if attacker["name"] in multipliers:
                     multipliers[attacker["name"]] *= factor
+    return multipliers
+
+
+def defensive_matchups(defending_types: list[str]) -> dict[str, list[str]]:
+    """Group attacking types by damage multiplier against this type combination."""
+    multipliers = defensive_multipliers(defending_types)
 
     groups = {"4": [], "2": [], "0.5": [], "0.25": [], "0": []}
     for attacker, m in multipliers.items():
@@ -733,5 +739,70 @@ def get_moves(query: str, game: str | None = None) -> dict:
             "egg": sorted(buckets["egg"].values(), key=lambda e: e["display"]),
             "tutor": sorted(buckets["tutor"].values(), key=lambda e: e["display"]),
             "other": sorted(buckets["other"].values(), key=lambda e: e["display"]),
+        },
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Team builder
+# --------------------------------------------------------------------------- #
+
+MAX_TEAM = 6
+
+
+def team_member(query: str) -> dict:
+    """The little a team slot needs: identity, types and artwork."""
+    species, chosen, pokemon = _load(query)
+    species_display = _species_display(species)
+    variety = chosen["pokemon"]["name"]
+    artwork = pokemon["sprites"].get("other", {}).get("official-artwork", {})
+    return {
+        "id": species["id"],
+        "name": species["name"],
+        "form": variety,
+        "display": species_display if chosen["is_default"] else form_title(species["name"], species_display, variety),
+        "types": [t["type"]["name"] for t in sorted(pokemon["types"], key=lambda t: t["slot"])],
+        "artwork": artwork.get("front_default") or pokemon["sprites"].get("front_default"),
+    }
+
+
+def analyze_team(members: list[dict]) -> dict:
+    """Defensive weaknesses and STAB offensive coverage for a team (types only; abilities ignored)."""
+    member_multipliers = [defensive_multipliers(m["types"]) for m in members]
+    defense = []
+    for attacker in TYPES:
+        values = [mm[attacker] for mm in member_multipliers]
+        defense.append({
+            "type": attacker,
+            "multipliers": values,
+            "weak": sum(v > 1 for v in values),
+            "resist": sum(0 < v < 1 for v in values),
+            "immune": sum(v == 0 for v in values),
+        })
+
+    # Flag a type when 3+ members are weak to it, or 2+ are weak and nobody resists it.
+    # "major" when weak members outnumber resisting ones by 3 or more (e.g. 5 weak, 1 resists).
+    warnings = []
+    for row in defense:
+        covered = row["resist"] + row["immune"]
+        if row["weak"] >= 3 or (row["weak"] >= 2 and covered == 0):
+            net = row["weak"] - covered
+            warnings.append({**{k: row[k] for k in ("type", "weak", "resist", "immune")},
+                             "severity": "major" if row["weak"] >= 3 and net >= 3 else "watch"})
+    warnings.sort(key=lambda w: (w["severity"] != "major", -(w["weak"] - w["resist"] - w["immune"]), -w["weak"]))
+
+    # Offense: which defending types each member's own types hit super-effectively (STAB).
+    hits: dict[str, list[str]] = {t: [] for t in TYPES}
+    for m in members:
+        for t in m["types"]:
+            for target in _get_json(f"type/{t}")["damage_relations"].get("double_damage_to", []):
+                if target["name"] in hits and m["display"] not in hits[target["name"]]:
+                    hits[target["name"]].append(m["display"])
+    return {
+        "defense": defense,
+        "warnings": warnings,
+        "coverage": {
+            "hits": {t: who for t, who in hits.items() if who},
+            "gaps": [t for t, who in hits.items() if not who],
         },
     }
