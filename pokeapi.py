@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import difflib
 import re
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from urllib.parse import quote
 
 import requests
 
@@ -336,7 +338,22 @@ VERSION_NAMES = {
     "legends-arceus": "Legends: Arceus", "legends-za": "Legends: Z-A", "xd": "XD",
     "the-teal-mask-scarlet": "Scarlet (The Teal Mask)", "the-teal-mask-violet": "Violet (The Teal Mask)",
     "the-indigo-disk-scarlet": "Scarlet (The Indigo Disk)", "the-indigo-disk-violet": "Violet (The Indigo Disk)",
+    "the-isle-of-armor-sword": "Sword (The Isle of Armor)", "the-isle-of-armor-shield": "Shield (The Isle of Armor)",
+    "the-crown-tundra-sword": "Sword (The Crown Tundra)", "the-crown-tundra-shield": "Shield (The Crown Tundra)",
+    "red-japan": "Red (Japan)", "green-japan": "Green (Japan)", "blue-japan": "Blue (Japan)",
 }
+
+# Release order for sorting games; PokeAPI's ids follow when data was added, not release dates.
+VERSION_ORDER = [
+    "red-japan", "green-japan", "blue-japan", "red", "blue", "yellow", "gold", "silver", "crystal",
+    "ruby", "sapphire", "emerald", "firered", "leafgreen", "colosseum", "xd", "diamond", "pearl", "platinum",
+    "heartgold", "soulsilver", "black", "white", "black-2", "white-2", "x", "y", "omega-ruby", "alpha-sapphire",
+    "sun", "moon", "ultra-sun", "ultra-moon", "lets-go-pikachu", "lets-go-eevee", "sword", "shield",
+    "the-isle-of-armor-sword", "the-isle-of-armor-shield", "the-crown-tundra-sword", "the-crown-tundra-shield",
+    "brilliant-diamond", "shining-pearl", "legends-arceus", "scarlet", "violet", "the-teal-mask-scarlet",
+    "the-teal-mask-violet", "the-indigo-disk-scarlet", "the-indigo-disk-violet", "legends-za", "mega-dimension",
+]
+_VERSION_RANK = {v: i for i, v in enumerate(VERSION_ORDER)}
 
 
 def version_name(slug: str) -> str:
@@ -390,10 +407,149 @@ def flavor_texts(species: dict) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- #
+# Abilities, breeding & training
+# --------------------------------------------------------------------------- #
+
+_pool = ThreadPoolExecutor(max_workers=12)
+
+
+def _fetch_all(paths: list[str]) -> list[dict]:
+    """Fetch many PokeAPI paths in parallel; each response is cached by _get_json."""
+    return list(_pool.map(_get_json, paths))
+
+
+def ability_description(ability: dict) -> str:
+    text = (_english(reversed(ability.get("effect_entries", [])), "short_effect")
+            or _english(reversed(ability.get("flavor_text_entries", [])), "flavor_text") or "")
+    return " ".join(text.split())
+
+
+EGG_GROUPS = {
+    "water1": "Water 1", "water2": "Water 2", "water3": "Water 3", "ground": "Field",
+    "humanshape": "Human-Like", "indeterminate": "Amorphous", "plant": "Grass", "no-eggs": "Undiscovered",
+}
+GROWTH_RATES = {"slow-then-very-fast": "Erratic", "fast-then-very-slow": "Fluctuating"}
+
+
+def breeding_info(species: dict, pokemon: dict) -> dict:
+    rate = species.get("gender_rate", -1)
+    capture = species.get("capture_rate")
+    growth = (species.get("growth_rate") or {}).get("name", "")
+    return {
+        # gender_rate is the chance of being female, in eighths; -1 means genderless
+        "gender": None if rate == -1 else {"female": rate * 12.5, "male": 100 - rate * 12.5},
+        "egg_groups": [EGG_GROUPS.get(e["name"], display_name(e["name"])) for e in species.get("egg_groups", [])],
+        "egg_cycles": species.get("hatch_counter"),
+        "capture_rate": capture,
+        # Gen III+ formula: at full HP with a Poké Ball and no status, catch chance ≈ rate / 3 / 255
+        "catch_chance": round(capture / 3 / 255 * 100, 1) if capture is not None else None,
+        "base_friendship": species.get("base_happiness"),
+        "growth_rate": GROWTH_RATES.get(growth, display_name(growth)) if growth else None,
+        "base_experience": pokemon.get("base_experience"),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Where to find it
+# --------------------------------------------------------------------------- #
+
+ENCOUNTER_METHODS = {
+    "walk": "Walking", "surf": "Surfing", "old-rod": "Old Rod", "good-rod": "Good Rod", "super-rod": "Super Rod",
+    "rock-smash": "Rock Smash", "headbutt": "Headbutt", "gift": "Gift", "gift-egg": "Gift Egg",
+    "only-one": "One-time encounter", "wanderer": "Wandering", "overworld": "Overworld",
+    "dark-grass": "Dark grass", "grass-spots": "Rustling grass", "surf-spots": "Rippling water",
+    "super-rod-spots": "Super Rod (rippling water)", "cave-spots": "Dust clouds", "bridge-spots": "Bridge shadows",
+}
+CONDITIONS = {
+    "time-morning": "Morning", "time-day": "Day", "time-night": "Night", "time-dusk": "Dusk",
+    "swarm-yes": "During a swarm", "radar-on": "Poké Radar", "radio-hoenn": "Hoenn Sound (radio)",
+    "radio-sinnoh": "Sinnoh Sound (radio)",
+}
+# Conditions that only say something is NOT required.
+_NEGATIVE = ("-no", "-off", "-none", "-not-mentioned")
+
+
+def condition_label(name: str) -> str | None:
+    if name.endswith(_NEGATIVE):
+        return None
+    if name in CONDITIONS:
+        return CONDITIONS[name]
+    if name.startswith("season-"):
+        return display_name(name[len("season-"):])
+    if name.startswith("weather-"):
+        return f"{display_name(name[len('weather-'):])} weather"
+    if name.startswith("slot2-"):
+        return f"{display_name(name[len('slot2-'):])} in GBA slot"
+    return display_name(name)
+
+
+def area_name(slug: str) -> str:
+    return display_name(re.sub(r"-area$", "", slug))
+
+
+def wild_locations(encounters: list[dict]) -> list[dict]:
+    """Group raw encounter slots by game, newest game first, then by area/method/conditions."""
+    games: dict[str, dict] = {}
+    for area in encounters:
+        where = area_name(area["location_area"]["name"])
+        for vd in area["version_details"]:
+            version = vd["version"]["name"]
+            game = games.setdefault(version, {"order": _VERSION_RANK.get(version, _id_from_url(vd["version"]["url"])),
+                                              "rows": {}})
+            for ed in vd["encounter_details"]:
+                conds = tuple(sorted(filter(None, (condition_label(c["name"]) for c in ed["condition_values"]))))
+                method = ENCOUNTER_METHODS.get(ed["method"]["name"], display_name(ed["method"]["name"]))
+                row = game["rows"].setdefault((where, method, conds), {"min": ed["min_level"], "max": ed["max_level"], "chance": 0})
+                row["min"] = min(row["min"], ed["min_level"])
+                row["max"] = max(row["max"], ed["max_level"])
+                row["chance"] += ed["chance"]
+    result: list[dict] = []
+    for version, game in sorted(games.items(), key=lambda kv: -kv[1]["order"]):
+        rows = [
+            {"area": where, "method": method, "conditions": list(conds),
+             "levels": f"Lv. {r['min']}" if r["min"] == r["max"] else f"Lv. {r['min']}–{r['max']}",
+             "chance": min(r["chance"], 100)}
+            for (where, method, conds), r in sorted(game["rows"].items())
+        ]
+        # Paired versions (Red/Blue, Sword/Shield...) usually share every location: show them once.
+        same = next((g for g in result if g["locations"] == rows), None)
+        if same:
+            same["games"].insert(0, version_name(version))
+            same["game"] = " / ".join(same["games"])
+        else:
+            result.append({"game": version_name(version), "games": [version_name(version)], "locations": rows})
+    return result
+
+
+# Games PokeAPI has no location data for: show regional Pokédex membership instead.
+DEX_GAMES = [
+    ("Legends: Z-A", [("lumiose-city", "Lumiose City"), ("hyperspace", "Hyperspace Lumiose (Mega Dimension)")]),
+    ("Scarlet / Violet", [("paldea", "Paldea"), ("kitakami", "Kitakami (The Teal Mask)"),
+                          ("blueberry", "Blueberry Academy (The Indigo Disk)")]),
+    ("Legends: Arceus", [("hisui", "Hisui")]),
+    ("Brilliant Diamond / Shining Pearl", [("original-sinnoh", "Sinnoh")]),
+]
+
+
+def dex_availability(species: dict) -> list[dict]:
+    numbers = {d["pokedex"]["name"]: d["entry_number"] for d in species.get("pokedex_numbers", [])}
+    return [
+        {"game": game, "dexes": [{"name": label, "number": numbers[key]} for key, label in dexes if key in numbers]}
+        for game, dexes in DEX_GAMES
+    ]
+
+
+def bulbapedia_url(species_display: str) -> str:
+    page = quote(f"{species_display.replace(' ', '_')}_(Pokémon)", safe="()_'.")
+    return f"https://bulbapedia.bulbagarden.net/wiki/{page}#Game_locations"
+
+
+# --------------------------------------------------------------------------- #
 # Card
 # --------------------------------------------------------------------------- #
 
-def get_card(query: str) -> dict:
+def _load(query: str) -> tuple[dict, dict, dict]:
+    """Resolve a query to (species, chosen variety, pokemon) for the requested or default form."""
     slug, form = resolve(query)
     species = _get_json(f"pokemon-species/{slug}")
     varieties = species["varieties"]
@@ -404,18 +560,45 @@ def get_card(query: str) -> dict:
     else:
         chosen = next(v for v in varieties if v["is_default"])
     pokemon = _get_json(f"pokemon/{_id_from_url(chosen['pokemon']['url'])}")
-    species_display = _english(species.get("names", []), "name") or display_name(species["name"])
+    return species, chosen, pokemon
+
+
+def _default_pokemon(species: dict) -> dict:
+    default = next(v for v in species["varieties"] if v["is_default"])
+    return _get_json(f"pokemon/{_id_from_url(default['pokemon']['url'])}")
+
+
+def _species_display(species: dict) -> str:
+    return _english(species.get("names", []), "name") or display_name(species["name"])
+
+
+def get_card(query: str) -> dict:
+    species, chosen, pokemon = _load(query)
+    varieties = species["varieties"]
+    species_display = _species_display(species)
     variety = chosen["pokemon"]["name"]
+    title = species_display if chosen["is_default"] else form_title(species["name"], species_display, variety)
     chain = _get_json(species["evolution_chain"]["url"])["chain"] if species.get("evolution_chain") else None
 
     types = [t["type"]["name"] for t in sorted(pokemon["types"], key=lambda t: t["slot"])]
     artwork = pokemon["sprites"].get("other", {}).get("official-artwork", {})
     flavor = _english(reversed(species.get("flavor_text_entries", [])), "flavor_text") or ""
+    abilities = sorted(pokemon["abilities"], key=lambda a: a["slot"])
+    ability_data = _fetch_all([f"ability/{a['ability']['name']}" for a in abilities])
+
+    encounters = _get_json(f"pokemon/{pokemon['id']}/encounters") if "id" in pokemon else []
+    location_note = None
+    if not encounters and not chosen["is_default"]:
+        # Megas, Gigantamax and similar forms aren't caught directly: show the base form's locations.
+        base = _default_pokemon(species)
+        encounters = _get_json(f"pokemon/{base['id']}/encounters") if "id" in base else []
+        location_note = f"{title} isn't caught directly. Locations below are for {species_display}."
+    evolves_from = species.get("evolves_from_species")
 
     return {
         "id": species["id"],
         "name": species["name"],
-        "display": species_display if chosen["is_default"] else form_title(species["name"], species_display, variety),
+        "display": title,
         "species_display": species_display,
         "form": variety,
         "forms": [
@@ -435,13 +618,22 @@ def get_card(query: str) -> dict:
         "height_m": pokemon["height"] / 10,
         "weight_kg": pokemon["weight"] / 10,
         "abilities": [
-            {"name": display_name(a["ability"]["name"]), "hidden": a["is_hidden"]}
-            for a in sorted(pokemon["abilities"], key=lambda a: a["slot"])
+            {"name": display_name(a["ability"]["name"]), "hidden": a["is_hidden"],
+             "description": ability_description(data)}
+            for a, data in zip(abilities, ability_data)
         ],
         "stats": [
             {"name": s["stat"]["name"], "value": s["base_stat"], "ev_yield": s.get("effort", 0)}
             for s in pokemon["stats"]
         ],
+        "breeding": breeding_info(species, pokemon),
+        "locations": {
+            "wild": wild_locations(encounters),
+            "newer_games": dex_availability(species),
+            "evolves_from": _species_display(_get_json(f"pokemon-species/{evolves_from['name']}")) if evolves_from else None,
+            "note": location_note,
+            "bulbapedia": bulbapedia_url(species_display),
+        },
         "artwork": artwork.get("front_default") or pokemon["sprites"].get("front_default"),
         "artwork_shiny": artwork.get("front_shiny") or pokemon["sprites"].get("front_shiny"),
         "cry": (pokemon.get("cries") or {}).get("latest"),
@@ -449,4 +641,97 @@ def get_card(query: str) -> dict:
         "sprite_gallery": sprite_gallery(pokemon["sprites"], GENERATIONS.get(species["generation"]["name"], 1)),
         "matchups": defensive_matchups(types),
         "evolution": evolution_stages(chain) if chain else [],
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Moves
+# --------------------------------------------------------------------------- #
+
+LEARN_METHODS = {"level-up": "level-up", "machine": "machine", "egg": "egg", "tutor": "tutor"}
+
+
+def version_group_label(group: dict) -> str:
+    return " / ".join(version_name(v["name"]) for v in group.get("versions", [])) or display_name(group["name"])
+
+
+def _machine_label(item_name: str) -> str:
+    """"tm149" -> "TM149", "hm03" -> "HM03"."""
+    m = re.match(r"([a-z]+)(\d+)$", item_name)
+    return f"{m.group(1).upper()}{m.group(2)}" if m else display_name(item_name)
+
+
+def get_moves(query: str, game: str | None = None) -> dict:
+    species, chosen, pokemon = _load(query)
+    note = None
+    if not pokemon.get("moves") and not chosen["is_default"]:
+        pokemon = _default_pokemon(species)
+        note = "This form uses the same moves as its base form."
+
+    groups: dict[str, int] = {}
+    for m in pokemon.get("moves", []):
+        for d in m["version_group_details"]:
+            groups[d["version_group"]["name"]] = _id_from_url(d["version_group"]["url"])
+    order = sorted(groups, key=groups.get, reverse=True)  # newest games first
+    if not order:
+        return {"games": [], "game": None, "moves": {}, "note": note}
+    with_level_up = {d["version_group"]["name"] for m in pokemon.get("moves", []) for d in m["version_group_details"]
+                     if d["move_learn_method"]["name"] == "level-up"}
+    if game not in groups:
+        # Battle-only games (e.g. Pokémon Champions) have no level-up learnset; skip them by default.
+        game = next((g for g in order if g in with_level_up), order[0])
+    labels = _fetch_all([f"version-group/{g}" for g in order])
+
+    learned = [(m["move"]["name"], d) for m in pokemon["moves"] for d in m["version_group_details"]
+               if d["version_group"]["name"] == game]
+    names = sorted({name for name, _ in learned})
+    details = dict(zip(names, _fetch_all([f"move/{n}" for n in names])))
+
+    machine_urls = {}
+    for name, d in learned:
+        if d["move_learn_method"]["name"] == "machine":
+            url = next((x["machine"]["url"] for x in details[name].get("machines", [])
+                        if x["version_group"]["name"] == game), None)
+            if url:
+                machine_urls[name] = url
+    machines = dict(zip(machine_urls, _fetch_all(list(machine_urls.values()))))
+
+    buckets: dict[str, dict[str, dict]] = {"level-up": {}, "machine": {}, "egg": {}, "tutor": {}, "other": {}}
+    for name, d in learned:
+        mv = details[name]
+        method = LEARN_METHODS.get(d["move_learn_method"]["name"], "other")
+        entry = {
+            "name": name,
+            "display": _english(mv.get("names", []), "name") or display_name(name),
+            "type": (mv.get("type") or {}).get("name"),
+            "category": (mv.get("damage_class") or {}).get("name"),
+            "power": mv.get("power"),
+            "accuracy": mv.get("accuracy"),
+            "pp": mv.get("pp"),
+        }
+        if method == "level-up":
+            entry["level"] = d["level_learned_at"]
+            key = f"{name}@{d['level_learned_at']}"  # a move can be learned at two levels
+        else:
+            key = name
+            if method == "machine" and name in machines:
+                entry["machine"] = _machine_label(machines[name]["item"]["name"])
+        buckets[method][key] = entry
+
+    def machine_order(e):
+        m = re.search(r"\d+", e.get("machine", ""))
+        rank = {"TM": 0, "TR": 1, "HM": 2}.get(e.get("machine", "")[:2], 3)
+        return (rank, int(m.group()) if m else 9999, e["display"])
+
+    return {
+        "games": [{"id": g, "label": version_group_label(lbl)} for g, lbl in zip(order, labels)],
+        "game": game,
+        "note": note,
+        "moves": {
+            "level-up": sorted(buckets["level-up"].values(), key=lambda e: (e["level"], e["display"])),
+            "machine": sorted(buckets["machine"].values(), key=machine_order),
+            "egg": sorted(buckets["egg"].values(), key=lambda e: e["display"]),
+            "tutor": sorted(buckets["tutor"].values(), key=lambda e: e["display"]),
+            "other": sorted(buckets["other"].values(), key=lambda e: e["display"]),
+        },
     }

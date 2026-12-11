@@ -71,12 +71,9 @@ function renderCard(p) {
   card.dataset.type = p.types[0];
   card.dataset.type2 = p.types[1] || p.types[0];
 
-  const abilities = $("abilities");
-  abilities.replaceChildren(...p.abilities.map((a) => {
-    const item = el("span", "ability", a.name);
-    if (a.hidden) item.append(el("small", "muted", " (hidden)"));
-    return item;
-  }));
+  renderAbilities(p);
+  renderBreeding(p);
+  renderLocations(p);
 
   renderForms(p);
   renderGallery();
@@ -86,6 +83,7 @@ function renderCard(p) {
 
   card.hidden = false;
   intro.hidden = true;
+  loadMoves();
   document.title = `${p.display} · Pokédex`;
 }
 
@@ -444,6 +442,231 @@ function playCry(url) {
 $("cry-btn").addEventListener("click", () => current && playCry(current.cry));
 $("cry-legacy-btn").addEventListener("click", () => current && playCry(current.cry_legacy));
 
+// --------------------------------------------------------------- abilities ---
+
+function renderAbilities(p) {
+  const info = $("ability-info");
+  info.hidden = true;
+  const buttons = p.abilities.map((a) => {
+    const btn = el("button", "ability-btn", a.name);
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "ability-info");
+    if (a.hidden) btn.append(el("small", "muted", " (hidden)"));
+    btn.addEventListener("click", () => {
+      const open = btn.getAttribute("aria-expanded") === "true";
+      buttons.forEach((b) => b.setAttribute("aria-expanded", "false"));
+      if (open) { info.hidden = true; return; }
+      btn.setAttribute("aria-expanded", "true");
+      const title = el("strong", "", a.name);
+      info.replaceChildren(title, a.hidden ? el("span", "muted", " · hidden ability") : "",
+        el("p", "", a.description || "No description available."));
+      info.hidden = false;
+    });
+    return btn;
+  });
+  $("abilities").replaceChildren(...buttons);
+}
+
+// ---------------------------------------------------- breeding & training ---
+
+function fact(label, value, hint) {
+  const wrap = el("div");
+  const dd = el("dd");
+  if (value instanceof Node) dd.append(value); else dd.textContent = value ?? "—";
+  if (hint) dd.append(el("small", "muted fact-hint", hint));
+  wrap.append(el("dt", "", label), dd);
+  return wrap;
+}
+
+function renderBreeding(p) {
+  const b = p.breeding;
+  let gender;
+  if (!b.gender) {
+    gender = document.createTextNode("Genderless");
+  } else {
+    gender = el("div", "gender");
+    const bar = el("div", "gender-bar");
+    const male = el("span", "gender-male");
+    male.style.width = `${b.gender.male}%`;
+    bar.append(male);
+    gender.append(bar, el("span", "gender-label", `♂ ${b.gender.male}% · ♀ ${b.gender.female}%`));
+  }
+  const catchHint = b.catch_chance != null ? `≈ ${b.catch_chance}% with a Poké Ball at full HP` : "";
+  $("breeding").replaceChildren(
+    fact("Gender", gender),
+    fact("Egg groups", b.egg_groups.join(", ") || "—"),
+    fact("Egg cycles", b.egg_cycles, "Each cycle is roughly 250 steps"),
+    fact("Catch rate", b.capture_rate != null ? `${b.capture_rate} / 255` : "—", catchHint),
+    fact("Base friendship", b.base_friendship),
+    fact("Growth rate", b.growth_rate),
+    fact("Base experience", b.base_experience),
+    fact("EV yield", p.stats.filter((s) => s.ev_yield > 0)
+      .map((s) => `+${s.ev_yield} ${STAT_LABELS[s.name] || s.name}`).join(", ") || "—"),
+  );
+}
+
+// ---------------------------------------------------------- where to find ---
+
+function renderLocations(p) {
+  const loc = p.locations;
+  $("where-note").hidden = !loc.note;
+  $("where-note").textContent = loc.note || "";
+  $("where-bulbapedia").href = loc.bulbapedia;
+
+  $("where-newer").replaceChildren(...loc.newer_games.map((g) => {
+    const box = el("div", g.dexes.length ? "dex-game available" : "dex-game");
+    box.append(el("strong", "", g.game));
+    box.append(g.dexes.length
+      ? el("span", "", `✅ ${g.dexes.map((d) => `${d.name} Pokédex #${d.number}`).join(" · ")}`)
+      : el("span", "muted", "Not in this game's regional Pokédex"));
+    return box;
+  }));
+
+  const wild = $("where-wild");
+  if (!loc.wild.length) {
+    const msg = el("p", "muted", "No wild encounters recorded in earlier games.");
+    if (loc.evolves_from) {
+      const btn = el("button", "link-btn", loc.evolves_from);
+      btn.type = "button";
+      btn.addEventListener("click", () => load(loc.evolves_from));
+      msg.append(" Get it by evolving ", btn, ".");
+    }
+    wild.replaceChildren(msg);
+    return;
+  }
+  const games = loc.wild.map((g, i) => {
+    const details = el("details", "where-game");
+    if (i === 0) details.open = true;
+    const summary = el("summary", "", g.game);
+    summary.append(el("span", "muted", ` · ${g.locations.length} location${g.locations.length === 1 ? "" : "s"}`));
+    const table = el("table", "where-table");
+    const head = el("tr");
+    ["Location", "Method", "Levels", "Rate", "Conditions"].forEach((h) => {
+      const th = el("th", "", h);
+      th.scope = "col";
+      head.append(th);
+    });
+    const thead = el("thead");
+    thead.append(head);
+    const tbody = el("tbody");
+    g.locations.forEach((r) => {
+      const tr = el("tr");
+      tr.append(el("td", "", r.area), el("td", "", r.method), el("td", "", r.levels),
+        el("td", "", `${r.chance}%`), el("td", "muted", r.conditions.join(", ") || "—"));
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    const scroll = el("div", "table-scroll");
+    scroll.append(table);
+    details.append(summary, scroll);
+    return details;
+  });
+  if (loc.evolves_from) {
+    const hint = el("p", "note muted");
+    const btn = el("button", "link-btn", loc.evolves_from);
+    btn.type = "button";
+    btn.addEventListener("click", () => load(loc.evolves_from));
+    hint.append("You can also get it by evolving ", btn, ".");
+    games.push(hint);
+  }
+  wild.replaceChildren(...games);
+}
+
+// ------------------------------------------------------------------- moves ---
+
+const MOVE_TABS = [
+  ["level-up", "Level up"], ["machine", "TM / HM"], ["egg", "Egg"], ["tutor", "Tutor"], ["other", "Other"],
+];
+const CATEGORY = { physical: "Physical", special: "Special", status: "Status" };
+let movesData = null;
+let movesTab = "level-up";
+let movesController = null;
+
+async function loadMoves(game) {
+  if (!current) return;
+  if (movesController) movesController.abort();
+  movesController = new AbortController();
+  const forName = current.form;
+  $("moves-status").textContent = "Loading moves…";
+  $("moves-table").replaceChildren();
+  $("moves-tabs").replaceChildren();
+  try {
+    const params = new URLSearchParams({ v: VERSION });
+    if (game) params.set("game", game);
+    const resp = await fetch(`/api/moves/${encodeURIComponent(forName)}?${params}`, { signal: movesController.signal });
+    const data = await resp.json();
+    if (!current || current.form !== forName) return;  // the user moved on to another Pokémon
+    if (!resp.ok) throw new Error(data.error || "Couldn't load moves.");
+    movesData = data;
+    renderMoves();
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    $("moves-status").textContent = "Couldn't load moves right now. Try again in a moment.";
+  }
+}
+
+function renderMoves() {
+  const data = movesData;
+  const select = $("moves-game");
+  select.replaceChildren(...data.games.map((g) => {
+    const opt = el("option", "", g.label);
+    opt.value = g.id;
+    return opt;
+  }));
+  select.value = data.game || "";
+  select.hidden = !data.games.length;
+  if (!data.games.length) {
+    $("moves-status").textContent = "No move data for this Pokémon.";
+    return;
+  }
+
+  const available = MOVE_TABS.filter(([key]) => (data.moves[key] || []).length);
+  if (!available.some(([key]) => key === movesTab)) movesTab = available.length ? available[0][0] : "level-up";
+  $("moves-tabs").replaceChildren(...available.map(([key, label]) => {
+    const tab = el("button", "tab", label);
+    tab.type = "button";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(key === movesTab));
+    tab.append(el("span", "tab-count", data.moves[key].length));
+    tab.addEventListener("click", () => { movesTab = key; renderMoves(); });
+    return tab;
+  }));
+
+  const rows = data.moves[movesTab] || [];
+  const firstCol = movesTab === "level-up" ? "Lv." : movesTab === "machine" ? "TM" : "";
+  const head = el("tr");
+  [firstCol, "Move", "Type", "Category", "Power", "Acc.", "PP"].forEach((h) => {
+    const th = el("th", "", h);
+    th.scope = "col";
+    head.append(th);
+  });
+  const thead = el("thead");
+  thead.append(head);
+  const tbody = el("tbody");
+  rows.forEach((m) => {
+    const tr = el("tr");
+    const first = movesTab === "level-up" ? (m.level === 0 ? "Evo." : m.level)
+      : movesTab === "machine" ? (m.machine || "—") : "";
+    const typeCell = el("td");
+    if (m.type) typeCell.append(typeBadge(m.type));
+    tr.append(
+      el("td", "move-first", first),
+      el("td", "move-name", m.display),
+      typeCell,
+      el("td", `move-cat cat-${m.category}`, CATEGORY[m.category] || "—"),
+      el("td", "num", m.power ?? "—"),
+      el("td", "num", m.accuracy != null ? `${m.accuracy}%` : "—"),
+      el("td", "num", m.pp ?? "—"),
+    );
+    tbody.append(tr);
+  });
+  $("moves-table").replaceChildren(thead, tbody);
+  $("moves-status").textContent = data.note || (movesTab === "level-up" ? "“Evo.” = learned when it evolves." : "");
+}
+
+$("moves-game").addEventListener("change", (e) => loadMoves(e.target.value));
+
 // --------------------------------------------------------- Pokédex entries ---
 
 function renderFlavor(p) {
@@ -543,9 +766,18 @@ document.querySelectorAll("[data-try]").forEach((btn) =>
   btn.addEventListener("click", () => load(btn.dataset.try)));
 
 window.addEventListener("popstate", (e) => {
-  if (e.state && e.state.p) load(e.state.p, { push: false });
-  else showHome();
+  // Fall back to the URL: in-page #anchor navigation also fires popstate, with no state.
+  const p = (e.state && e.state.p) || new URLSearchParams(location.search).get("p");
+  if (!p) showHome();
+  else if (!current || p !== current.form) load(p, { push: false });
 });
+
+// Jump links scroll without touching history, so Back still means "previous Pokémon".
+document.querySelectorAll(".jump a").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  const target = document.querySelector(a.getAttribute("href"));
+  if (target) target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}));
 
 const initial = new URLSearchParams(location.search).get("p");
 if (initial) {

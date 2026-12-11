@@ -120,8 +120,19 @@
             <div><dt>Generation</dt><dd id="generation"></dd></div>
             <div><dt>Abilities</dt><dd id="abilities"></dd></div>
           </dl>
+          <div id="ability-info" class="ability-info" role="region" aria-live="polite" hidden></div>
         </div>
       </div>
+
+      <nav class="jump" aria-label="Jump to section">
+        <a href="#stats-heading">Stats</a>
+        <a href="#moves-heading">Moves</a>
+        <a href="#matchups-heading">Matchups</a>
+        <a href="#evo-heading">Evolution</a>
+        <a href="#where-heading">Where to find</a>
+        <a href="#breeding-heading">Breeding</a>
+        <a href="#gallery-heading">Sprites</a>
+      </nav>
 
       <section class="section" aria-labelledby="stats-heading">
         <h2 id="stats-heading">Base stats</h2>
@@ -159,6 +170,19 @@
         </details>
       </section>
 
+      <section class="section" aria-labelledby="moves-heading">
+        <div class="section-head">
+          <h2 id="moves-heading">Moves</h2>
+          <div>
+            <label for="moves-game" class="visually-hidden">Game</label>
+            <select id="moves-game"></select>
+          </div>
+        </div>
+        <div id="moves-tabs" class="tabs" role="tablist" aria-label="How the move is learned"></div>
+        <p id="moves-status" class="note muted" role="status"></p>
+        <div class="table-scroll"><table id="moves-table" class="moves-table"></table></div>
+      </section>
+
       <section class="section" aria-labelledby="matchups-heading">
         <h2 id="matchups-heading">Type matchups <span class="muted">(damage taken)</span></h2>
         <div id="matchups" class="matchups"></div>
@@ -167,6 +191,24 @@
       <section class="section" aria-labelledby="evo-heading">
         <h2 id="evo-heading">Evolution</h2>
         <div id="evolution" class="evolution"></div>
+      </section>
+
+      <section class="section" aria-labelledby="where-heading">
+        <h2 id="where-heading">Where to find it</h2>
+        <p id="where-note" class="callout" hidden></p>
+        <h3 class="subheading">Newest games</h3>
+        <div id="where-newer" class="where-newer"></div>
+        <p class="note muted">
+          PokeAPI doesn't have exact locations for these games yet, so this shows whether it's in each game's Pokédex.
+          <a id="where-bulbapedia" href="#" target="_blank" rel="noopener noreferrer">Exact locations on Bulbapedia ↗</a>
+        </p>
+        <h3 class="subheading">Earlier games</h3>
+        <div id="where-wild" class="where-wild"></div>
+      </section>
+
+      <section class="section" aria-labelledby="breeding-heading">
+        <h2 id="breeding-heading">Breeding &amp; training</h2>
+        <dl id="breeding" class="breeding"></dl>
       </section>
 
       <section class="section" aria-labelledby="gallery-heading">

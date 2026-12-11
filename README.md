@@ -16,6 +16,10 @@ A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python
 - **Sprite gallery:** every game's sprite from Red/Blue to Legends: Z-A plus the 3D Pokémon HOME render, with front/back, shiny and animated toggles
 - **Pokédex entries by game:** pick any game's entry from a dropdown (identical entries are grouped), and play both the modern and original 8-bit cries
 - **Looks:** a glow behind the artwork in the Pokémon's type colors, and a light/dark/auto theme switch that's remembered
+- **Moves:** level-up, TM/HM, egg and tutor moves for any game, with type, category, power, accuracy and PP. Loaded in the background with parallel, cached lookups so the card stays fast
+- **Abilities:** tap an ability to read what it does
+- **Where to find it:** exact wild locations for Red/Blue through Sword/Shield and their DLC (method, levels, rate, time/weather conditions), merged across paired versions; for the newest games (BDSP, Legends: Arceus, Scarlet/Violet, Legends: Z-A) it shows regional Pokédex membership plus a Bulbapedia link, since PokeAPI has no locations for them yet
+- **Breeding & training:** gender ratio, egg groups, egg cycles, catch rate (with approximate catch chance), base friendship, growth rate and EV yield
 - **Type matchups:** 4×/2× weaknesses, ½×/¼× resistances and immunities, calculated for dual types
 - **Evolution chain:** includes branching lines (all eight Eevee evolutions) and how each evolution happens (Lv. 36, Water Stone, Trade, high friendship…). Click any stage to open it
 - **Shareable links:** `?p=charizard` opens straight to a Pokémon, and the back button works

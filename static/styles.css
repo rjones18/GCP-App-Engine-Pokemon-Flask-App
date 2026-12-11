@@ -274,6 +274,95 @@ input[type="number"], select {
 .stat-fill.high { background: var(--high); }
 .stat-total { border-top: 1px solid var(--border); padding-top: 0.4rem; margin-top: 0.2rem; }
 
+/* Jump-to navigation -------------------------------------------------- */
+
+.jump {
+  display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 1.5rem; padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.jump a {
+  text-decoration: none; font-size: 0.85rem; font-weight: 600; padding: 0.3rem 0.75rem;
+  border-radius: 999px; background: var(--bg); border: 1px solid var(--border);
+}
+.jump a:hover { border-color: var(--accent); }
+.section h2[id] { scroll-margin-top: 1rem; }
+
+/* Abilities ----------------------------------------------------------- */
+
+.ability-btn {
+  font: inherit; font-weight: 600; color: var(--text); background: none; border: 0; padding: 0;
+  cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.ability-btn:not(:last-child)::after { content: ","; margin-right: 0.3rem; text-decoration: none; display: inline-block; }
+.ability-btn[aria-expanded="true"] { color: var(--accent); }
+.ability-info {
+  margin-top: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--radius);
+  background: var(--bg); border: 1px solid var(--border); font-size: 0.9rem;
+}
+.ability-info p { margin: 0.3rem 0 0; }
+
+/* Moves --------------------------------------------------------------- */
+
+.tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+.tab {
+  font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; color: var(--text);
+  padding: 0.35rem 0.8rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg);
+}
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.tab-count { margin-left: 0.4rem; font-size: 0.75rem; opacity: 0.75; }
+.moves-table, .where-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 0.9rem; }
+.moves-table th, .moves-table td, .where-table th, .where-table td {
+  padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--border); text-align: left;
+}
+.moves-table thead th, .where-table thead th {
+  background: var(--bg); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
+}
+.moves-table tr:last-child td, .where-table tr:last-child td { border-bottom: 0; }
+.moves-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.moves-table thead th:nth-child(n+5) { text-align: right; }
+.move-first { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.move-name { font-weight: 600; }
+.move-cat { font-size: 0.8rem; font-weight: 600; }
+.cat-physical { color: #c4364f; }
+.cat-special { color: #3d8fd6; }
+.cat-status { color: var(--muted); }
+#moves-table:empty { display: none; }
+.table-scroll:has(#moves-table:empty) { display: none; }
+
+/* Where to find ------------------------------------------------------- */
+
+.subheading { font-size: 0.95rem; margin: 1.25rem 0 0.5rem; }
+.callout {
+  padding: 0.65rem 0.9rem; border-radius: var(--radius); background: var(--bg);
+  border-left: 4px solid var(--accent); font-size: 0.9rem; margin: 0 0 0.5rem;
+}
+.where-newer { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.5rem; }
+.dex-game {
+  display: flex; flex-direction: column; gap: 0.2rem; padding: 0.7rem 0.9rem; font-size: 0.85rem;
+  border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg);
+}
+.dex-game.available { border-color: color-mix(in srgb, var(--high) 55%, var(--border)); }
+/* minmax(0, 1fr): let wide location tables scroll inside their box instead of widening the page */
+.where-wild { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.where-game { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.9rem; }
+.where-game summary { cursor: pointer; font-weight: 600; }
+.where-game[open] summary { margin-bottom: 0.6rem; }
+.where-game .table-scroll { border: 0; }
+.link-btn {
+  font: inherit; color: var(--accent); background: none; border: 0; padding: 0;
+  cursor: pointer; text-decoration: underline; font-weight: 600;
+}
+
+/* Breeding & training ------------------------------------------------- */
+
+.breeding { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.9rem 1.5rem; margin: 0; }
+.breeding dt { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.breeding dd { margin: 0.15rem 0 0; font-weight: 600; }
+.fact-hint { display: block; font-size: 0.75rem; font-weight: normal; }
+.gender-bar { height: 8px; border-radius: 999px; background: #e0587a; overflow: hidden; margin: 0.3rem 0; }
+.gender-male { display: block; height: 100%; background: #3d8fd6; }
+.gender-label { font-size: 0.85rem; }
+
 /* Sprite gallery ------------------------------------------------------ */
 
 .gallery-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }

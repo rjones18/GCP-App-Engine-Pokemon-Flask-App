@@ -36,6 +36,11 @@ FIXTURES = {
                                  "version": {"name": "red"}}],
         "generation": {"name": "generation-i"},
         "is_legendary": False, "is_mythical": False,
+        "gender_rate": 1, "capture_rate": 45, "base_happiness": 50, "hatch_counter": 20,
+        "egg_groups": [{"name": "monster"}, {"name": "dragon"}], "growth_rate": {"name": "medium-slow"},
+        "evolves_from_species": {"name": "charmeleon"},
+        "pokedex_numbers": [{"entry_number": 6, "pokedex": {"name": "national"}},
+                            {"entry_number": 36, "pokedex": {"name": "kitakami"}}],
         "evolution_chain": {"url": f"{API}/evolution-chain/2/"},
         "varieties": [
             {"is_default": True, "pokemon": {"name": "charizard", "url": f"{API}/pokemon/6/"}},
@@ -50,7 +55,55 @@ FIXTURES = {
         "evolution_chain": None,
         "varieties": [{"is_default": True, "pokemon": {"name": "deoxys-normal", "url": f"{API}/pokemon/386/"}}],
     },
+    "pokemon-species/charmeleon": {"name": "charmeleon", "names": [{"name": "Charmeleon", "language": EN}]},
+    "ability/blaze": {"effect_entries": [{"short_effect": "Strengthens fire moves\nin a pinch.", "language": EN}]},
+    "ability/solar-power": {"effect_entries": [], "flavor_text_entries": [
+        {"flavor_text": "Boosts Sp. Atk in harsh sunlight.", "language": EN}]},
+    "ability/tough-claws": {"effect_entries": [{"short_effect": "Boosts contact moves.", "language": EN}]},
+    "pokemon/6/encounters": [{
+        "location_area": {"name": "route-4-area"},
+        "version_details": [
+            {"version": {"name": "red", "url": f"{API}/version/1/"}, "encounter_details": [
+                {"min_level": 5, "max_level": 5, "chance": 10, "method": {"name": "walk"}, "condition_values": []},
+                {"min_level": 7, "max_level": 7, "chance": 5, "method": {"name": "walk"}, "condition_values": []},
+                {"min_level": 9, "max_level": 9, "chance": 4, "method": {"name": "surf"},
+                 "condition_values": [{"name": "time-night"}, {"name": "swarm-no"}]},
+            ]},
+            {"version": {"name": "sword", "url": f"{API}/version/33/"}, "encounter_details": [
+                {"min_level": 50, "max_level": 50, "chance": 100, "method": {"name": "wanderer"},
+                 "condition_values": [{"name": "weather-intense-sun"}]},
+            ]},
+        ],
+    }],
+    "pokemon/10034/encounters": [],
+    "version-group/scarlet-violet": {"name": "scarlet-violet", "versions": [{"name": "scarlet"}, {"name": "violet"}]},
+    "version-group/red-blue": {"name": "red-blue", "versions": [{"name": "red"}, {"name": "blue"}]},
+    "move/earthquake": {"names": [{"name": "Earthquake", "language": EN}], "type": {"name": "ground"},
+                        "damage_class": {"name": "physical"}, "power": 100, "accuracy": 100, "pp": 10,
+                        "machines": [{"machine": {"url": f"{API}/machine/1/"}, "version_group": {"name": "scarlet-violet"}}]},
+    "move/ember": {"names": [{"name": "Ember", "language": EN}], "type": {"name": "fire"},
+                   "damage_class": {"name": "special"}, "power": 40, "accuracy": 100, "pp": 25, "machines": []},
+    "move/dragon-dance": {"names": [{"name": "Dragon Dance", "language": EN}], "type": {"name": "dragon"},
+                          "damage_class": {"name": "status"}, "power": None, "accuracy": None, "pp": 20, "machines": []},
+    f"{API}/machine/1/": {"item": {"name": "tm149"}},
     "pokemon/6": {
+        "id": 6,
+        "moves": [
+            {"move": {"name": "ember"}, "version_group_details": [
+                {"level_learned_at": 1, "move_learn_method": {"name": "level-up"},
+                 "version_group": {"name": "scarlet-violet", "url": f"{API}/version-group/25/"}},
+                {"level_learned_at": 9, "move_learn_method": {"name": "level-up"},
+                 "version_group": {"name": "red-blue", "url": f"{API}/version-group/1/"}},
+            ]},
+            {"move": {"name": "earthquake"}, "version_group_details": [
+                {"level_learned_at": 0, "move_learn_method": {"name": "machine"},
+                 "version_group": {"name": "scarlet-violet", "url": f"{API}/version-group/25/"}},
+            ]},
+            {"move": {"name": "dragon-dance"}, "version_group_details": [
+                {"level_learned_at": 0, "move_learn_method": {"name": "egg"},
+                 "version_group": {"name": "scarlet-violet", "url": f"{API}/version-group/25/"}},
+            ]},
+        ],
         "height": 17, "weight": 905,
         "types": [{"slot": 2, "type": {"name": "flying"}}, {"slot": 1, "type": {"name": "fire"}}],
         "abilities": [
@@ -64,6 +117,7 @@ FIXTURES = {
         "cries": {"latest": "6.ogg"},
     },
     "pokemon/10034": {
+        "id": 10034, "moves": [],
         "height": 17, "weight": 1105,
         "types": [{"slot": 1, "type": {"name": "fire"}}, {"slot": 2, "type": {"name": "dragon"}}],
         "abilities": [{"slot": 1, "is_hidden": False, "ability": {"name": "tough-claws"}}],
@@ -174,6 +228,32 @@ class SearchTest(PokeapiTestCase):
         self.assertEqual(ctx.exception.args[0], ["Pikachu"])
 
 
+class MovesTest(PokeapiTestCase):
+    def test_moves_for_newest_game_by_default(self):
+        data = pokeapi.get_moves("charizard")
+        self.assertEqual(data["games"], [{"id": "scarlet-violet", "label": "Scarlet / Violet"},
+                                         {"id": "red-blue", "label": "Red / Blue"}])
+        self.assertEqual(data["game"], "scarlet-violet")
+        moves = data["moves"]
+        self.assertEqual([(m["display"], m["level"]) for m in moves["level-up"]], [("Ember", 1)])
+        self.assertEqual(moves["machine"][0]["machine"], "TM149")
+        self.assertEqual((moves["machine"][0]["type"], moves["machine"][0]["power"]), ("ground", 100))
+        self.assertEqual(moves["egg"][0]["category"], "status")
+
+    def test_moves_for_chosen_game(self):
+        data = pokeapi.get_moves("charizard", "red-blue")
+        self.assertEqual([(m["display"], m["level"]) for m in data["moves"]["level-up"]], [("Ember", 9)])
+        self.assertEqual(data["moves"]["machine"], [])
+
+    def test_unknown_game_falls_back_to_newest(self):
+        self.assertEqual(pokeapi.get_moves("charizard", "nope")["game"], "scarlet-violet")
+
+    def test_form_without_moves_uses_base_form(self):
+        data = pokeapi.get_moves("mega charizard x")
+        self.assertIn("base form", data["note"])
+        self.assertEqual(data["game"], "scarlet-violet")
+
+
 class FormLabelTest(unittest.TestCase):
     def test_labels_and_titles(self):
         cases = [
@@ -272,7 +352,10 @@ class CardTest(PokeapiTestCase):
         self.assertEqual(card["display"], "Charizard")
         self.assertEqual(card["types"], ["fire", "flying"])  # ordered by slot
         self.assertEqual((card["height_m"], card["weight_kg"]), (1.7, 90.5))
-        self.assertEqual(card["abilities"], [{"name": "Blaze", "hidden": False}, {"name": "Solar Power", "hidden": True}])
+        self.assertEqual(card["abilities"], [
+            {"name": "Blaze", "hidden": False, "description": "Strengthens fire moves in a pinch."},
+            {"name": "Solar Power", "hidden": True, "description": "Boosts Sp. Atk in harsh sunlight."},  # flavor fallback
+        ])
         self.assertEqual(card["flavor_text"], "Spits fire that is hot enough to melt boulders.")
         self.assertEqual(card["generation"], "I")
         self.assertEqual(card["flavor_texts"][0]["text"], "Spits fire that is hot enough to melt boulders.")
@@ -295,7 +378,7 @@ class CardTest(PokeapiTestCase):
         self.assertEqual(card["display"], "Mega Charizard X")
         self.assertEqual((card["id"], card["name"], card["form"]), (6, "charizard", "charizard-mega-x"))
         self.assertEqual(card["types"], ["fire", "dragon"])
-        self.assertEqual(card["abilities"], [{"name": "Tough Claws", "hidden": False}])
+        self.assertEqual(card["abilities"], [{"name": "Tough Claws", "hidden": False, "description": "Boosts contact moves."}])
         self.assertEqual(card["artwork"], "megax.png")
         self.assertEqual(card["weight_kg"], 110.5)
         # Fire/Dragon: no 4x weakness; Rock, Ground and Dragon are 2x
@@ -305,6 +388,42 @@ class CardTest(PokeapiTestCase):
         # Species-level data is unchanged
         self.assertEqual(card["genus"], "Flame Pokémon")
         self.assertEqual(len(card["evolution"]), 3)
+
+    def test_breeding_and_training(self):
+        b = pokeapi.get_card("charizard")["breeding"]
+        self.assertEqual(b["gender"], {"female": 12.5, "male": 87.5})
+        self.assertEqual(b["egg_groups"], ["Monster", "Dragon"])
+        self.assertEqual((b["egg_cycles"], b["capture_rate"], b["catch_chance"]), (20, 45, 5.9))
+        self.assertEqual((b["base_friendship"], b["growth_rate"]), (50, "Medium Slow"))
+
+    def test_locations(self):
+        loc = pokeapi.get_card("charizard")["locations"]
+        self.assertEqual([g["game"] for g in loc["wild"]], ["Sword", "Red"])  # newest first (release order)
+        sword, red = loc["wild"]
+        self.assertEqual(sword["locations"], [{"area": "Route 4", "method": "Wandering",
+                                               "conditions": ["Intense Sun weather"], "levels": "Lv. 50", "chance": 100}])
+        walk = next(r for r in red["locations"] if r["method"] == "Walking")
+        self.assertEqual((walk["levels"], walk["chance"]), ("Lv. 5–7", 15))  # two slots merged
+        surf = next(r for r in red["locations"] if r["method"] == "Surfing")
+        self.assertEqual(surf["conditions"], ["Night"])  # "swarm-no" dropped
+        self.assertEqual(loc["evolves_from"], "Charmeleon")
+        sv = next(g for g in loc["newer_games"] if g["game"] == "Scarlet / Violet")
+        self.assertEqual(sv["dexes"], [{"name": "Kitakami (The Teal Mask)", "number": 36}])
+        self.assertTrue(loc["bulbapedia"].startswith("https://bulbapedia.bulbagarden.net/wiki/Charizard_(Pok%C3%A9mon)"))
+
+    def test_identical_versions_merge_and_sort_by_release(self):
+        def area(version, vid, level):
+            return {"location_area": {"name": "route-1-area"}, "version_details": [
+                {"version": {"name": version, "url": f"{API}/version/{vid}/"}, "encounter_details": [
+                    {"min_level": level, "max_level": level, "chance": 20, "method": {"name": "walk"}, "condition_values": []}]}]}
+        # blue-japan has a higher PokeAPI id than red, but was released earlier
+        games = pokeapi.wild_locations([area("red", 1, 3), area("blue", 2, 3), area("blue-japan", 47, 2)])
+        self.assertEqual([g["game"] for g in games], ["Red / Blue", "Blue (Japan)"])
+
+    def test_mega_locations_fall_back_to_base_form(self):
+        loc = pokeapi.get_card("mega charizard x")["locations"]
+        self.assertIn("isn't caught directly", loc["note"])
+        self.assertEqual(len(loc["wild"]), 2)
 
     def test_species_default_variety_used(self):
         card = pokeapi.get_card("deoxys")
@@ -364,6 +483,12 @@ class RouteTest(PokeapiTestCase):
         resp = self.client.get("/api/pokemon/mega-charizard-x")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["form"], "charizard-mega-x")
+
+    def test_moves_endpoint(self):
+        resp = self.client.get("/api/moves/charizard?game=red-blue")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["game"], "red-blue")
+        self.assertEqual(self.client.get("/api/moves/charizard?game=<x>").status_code, 400)
 
     def test_search_endpoint(self):
         resp = self.client.get("/api/search?q=pika")

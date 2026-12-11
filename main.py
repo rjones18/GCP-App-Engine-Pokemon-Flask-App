@@ -71,6 +71,21 @@ def pokemon(query):
         return jsonify(error="PokeAPI is unavailable right now. Try again in a moment."), 502
 
 
+@app.route("/api/moves/<path:query>")
+def moves(query):
+    slug = pokeapi.normalize(query)
+    game = request.args.get("game") or None
+    if not VALID_QUERY.match(slug) or (game and not VALID_QUERY.match(game)):
+        return jsonify(error="Invalid Pokémon or game."), 400
+    try:
+        return _cached(jsonify(pokeapi.get_moves(slug, game)))
+    except pokeapi.NotFound:
+        return jsonify(error="Pokémon not found"), 404
+    except pokeapi.UpstreamError:
+        app.logger.exception("PokeAPI moves request failed for %s", slug)
+        return jsonify(error="PokeAPI is unavailable right now. Try again in a moment."), 502
+
+
 @app.route("/api/search")
 def search():
     q = request.args.get("q", "")
