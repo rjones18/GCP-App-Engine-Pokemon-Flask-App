@@ -1,8 +1,8 @@
 # Pokédex on Google App Engine
 
-[![CI/CD](https://github.com/rjones18/GCP-App-Engine-Pokemon-Flask-App/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/rjones18/GCP-App-Engine-Pokemon-Flask-App/actions/workflows/ci-cd.yml)
+[![CI](https://github.com/rjones18/GCP-App-Engine-Pokemon-Flask-App/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/rjones18/GCP-App-Engine-Pokemon-Flask-App/actions/workflows/ci-cd.yml)
 
-A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python 3.13)**. Search any of the 1,025 Pokémon by name or number to see stats, type weaknesses and the full evolution chain. Deployments are keyless, using **GitHub Actions + Workload Identity Federation**, and every release is smoke-tested before it receives traffic.
+A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python 3.13)**. Search any of the 1,025 Pokémon by name or number to see stats, type weaknesses and the full evolution chain. Deployments run through **Cloud Build**, and every release is smoke-tested on its own URL before it receives any traffic.
 
 **Live:** https://pythonapp.reggietestgcpdomain.com
 
@@ -36,11 +36,11 @@ flowchart LR
   U[Browser] -->|HTTPS only| AE[App Engine Standard<br/>Python 3.13 · gunicorn<br/>max 2 instances]
   AE -->|cached, 5s timeout| P[PokeAPI]
   U -->|artwork + cries| GH[raw.githubusercontent.com]
-  subgraph CI/CD [GitHub Actions]
-    T[unit tests + pip-audit] --> D[deploy --no-promote]
-    D --> S[smoke test new version] --> M[shift 100% traffic] --> C[prune old versions]
+  subgraph CB [Cloud Build: push to main]
+    T[Python + JS tests, pip-audit] --> D[deploy --no-promote]
+    D --> S[smoke test new version] --> M[shift 100% traffic] --> C[prune old sha-* versions]
   end
-  D -. OIDC via Workload Identity Federation .-> AE
+  D -.-> AE
 ```
 
 **Requests are resolved through the species endpoint**, so forms whose default name differs (Deoxys → `deoxys-normal`, Giratina → `giratina-altered`) still work. PokeAPI responses are cached in process, as PokeAPI's fair-use policy asks, and API responses carry `Cache-Control` headers.
@@ -49,12 +49,11 @@ flowchart LR
 
 | Control | Implementation |
 |---|---|
-| No long-lived credentials | GitHub OIDC → Workload Identity Federation, restricted to this repo's `main` branch. There are no service-account keys anywhere |
-| Least privilege | The app runs as a dedicated service account with **zero IAM roles** (not the Editor-level App Engine default account). The deployer service account has only the App Engine deploy/traffic and Cloud Build roles, plus write access to the staging bucket |
+| Least privilege | The app runs as a dedicated service account with **zero IAM roles** (not the Editor-level App Engine default account). No service-account keys exist anywhere; Cloud Build deploys with Google-managed credentials |
 | Safe releases | New versions deploy with **no traffic**, get smoke-tested, and are only then promoted. A bad build never goes live |
 | Strict Content Security Policy | `script-src 'self'`, no inline scripts or styles, no third-party CDNs. Images and audio load only from PokeAPI's asset host. Also `frame-ancestors 'none'`, HSTS and `nosniff` |
 | Input validation | Queries are normalized and must match `^[a-z0-9-]{1,40}$` before anything is sent upstream. The DOM is only written through `textContent`, never `innerHTML` |
-| Supply chain | Dependencies pinned and scanned with `pip-audit` on every PR. GitHub Actions pinned to commit SHAs |
+| Supply chain | Dependencies pinned and scanned with `pip-audit` in every build and PR. GitHub Actions pinned to commit SHAs |
 | Cost guardrail | `max_instances: 2` caps spend under abuse. HTTPS enforced with `secure: always` |
 
 ## Run locally
@@ -68,24 +67,26 @@ node --test tests/stats.test.js tests/common.test.js   # stat formulas + shared 
 python scripts/build_index.py           # refresh static/data/pokedex-index.json (new Pokémon releases)
 ```
 
-## Deployment setup (one time)
+## Deployment
 
-The `deploy` job runs on pushes to `main` once these repository **variables** are set (Settings → Secrets and variables → Actions → Variables):
+Pushes to `main` deploy through **Cloud Build** (`cloudbuild.yaml`, trigger `python-flask-trigger`):
 
-| Variable | Example |
-|---|---|
-| `GCP_PROJECT_ID` | `alert-flames-286515` |
-| `GCP_WIF_PROVIDER` | `projects/123456789/locations/global/workloadIdentityPools/github/providers/pokedex` |
-| `GCP_DEPLOY_SA` | `gha-pokedex-deployer@alert-flames-286515.iam.gserviceaccount.com` |
-| `SITE_URL` | `https://pythonapp.reggietestgcpdomain.com` |
+1. Python and JavaScript tests plus a `pip-audit` dependency scan (in parallel)
+2. `gcloud app deploy --no-promote`: the new version (`sha-<commit>`) gets **no traffic**
+3. Smoke tests against that version's own URL: the page, the Pokémon and team APIs, the index file and the security headers
+4. Only then is 100% of traffic shifted to it; a failed smoke test stops the build and the live site is untouched
+5. Older `sha-*` versions with no traffic are deleted, keeping the newest 3 for instant rollback
 
-The Workload Identity pool's provider only trusts tokens where `assertion.repository == 'rjones18/GCP-App-Engine-Pokemon-Flask-App'` and `assertion.ref == 'refs/heads/main'`, so forks and other branches can't deploy.
+Pull requests run the same tests on GitHub Actions (`.github/workflows/ci-cd.yml`).
+
+**Roll back** by sending traffic to an earlier version:
+`gcloud app services set-traffic default --splits sha-<older-commit>=1`
 
 ## Project history
 
 The first version (2023) was a single-endpoint Flask app on the Python 3.9 runtime, deployed through Cloud Source Repositories and Cloud Build. In 2026 it was rebuilt:
 
-- **Runtime:** Python 3.9 → 3.13. Cloud Source Repos and Cloud Build → GitHub Actions with WIF and blue/green-style promotion
+- **Runtime:** Python 3.9 → 3.13. New Cloud Build pipeline with tests, a dependency audit, and blue/green-style promotion (deploy with no traffic, smoke test, then switch)
 - **App:** autocomplete, type matchups, evolution chains, shiny sprites and cries, correct units
 - **Reliability and security:** caching, timeouts, upstream error handling, CSP and security headers, input validation
 - **Tests:** two tests against the live API → 23 offline, deterministic tests
