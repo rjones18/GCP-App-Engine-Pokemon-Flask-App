@@ -36,7 +36,7 @@ flowchart LR
 | Control | Implementation |
 |---|---|
 | No long-lived credentials | GitHub OIDC → Workload Identity Federation, restricted to this repo's `main` branch. There are no service-account keys anywhere |
-| Least-privilege deployer | A dedicated service account with only the App Engine deploy/traffic, Cloud Build and staging-bucket roles |
+| Least privilege | The app runs as a dedicated service account with **zero IAM roles** (not the Editor-level App Engine default account). The deployer service account has only the App Engine deploy/traffic and Cloud Build roles, plus write access to the staging bucket |
 | Safe releases | New versions deploy with **no traffic**, get smoke-tested, and are only then promoted. A bad build never goes live |
 | Strict Content Security Policy | `script-src 'self'`, no inline scripts or styles, no third-party CDNs. Images and audio load only from PokeAPI's asset host. Also `frame-ancestors 'none'`, HSTS and `nosniff` |
 | Input validation | Queries are normalized and must match `^[a-z0-9-]{1,40}$` before anything is sent upstream. The DOM is only written through `textContent`, never `innerHTML` |

@@ -1,5 +1,7 @@
 runtime: python313
 instance_class: F1
+# Dedicated runtime identity with no IAM roles; the app only calls a public API.
+service_account: pokedex-runtime@alert-flames-286515.iam.gserviceaccount.com
 entrypoint: gunicorn -b :$PORT --workers 2 --threads 4 --timeout 30 main:app
 
 automatic_scaling:
