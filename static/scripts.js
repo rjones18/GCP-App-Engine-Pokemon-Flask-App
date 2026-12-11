@@ -74,7 +74,7 @@ function renderCard(p) {
     return item;
   }));
 
-  renderStats(p.stats);
+  renderStats();
   renderMatchups(p.matchups);
   renderEvolution(p.evolution, p.name);
 
@@ -82,22 +82,150 @@ function renderCard(p) {
   document.title = `${p.display} · Pokédex`;
 }
 
-function renderStats(stats) {
+// ------------------------------------------------- stats + IV/EV calculator ---
+
+const S = window.PokeStats;
+const SHEDINJA_ID = 292;
+const calc = { level: 50, nature: "hardy", ivs: {}, evs: {} };
+S.STAT_KEYS.forEach((k) => { calc.ivs[k] = S.MAX_IV; calc.evs[k] = 0; });
+
+function renderStats() {
+  if (!current) return;
+  const stats = current.stats;
+  const oneHp = current.id === SHEDINJA_ID;
+  const [boosted, hindered] = S.NATURES[calc.nature];
+
+  const base = Object.fromEntries(stats.map((s) => [s.name, s.value]));
+  const yours = Object.fromEntries(stats.map((s) => [s.name, S.calcStat(s.name, s.value, {
+    level: calc.level, iv: calc.ivs[s.name], ev: calc.evs[s.name], nature: calc.nature, alwaysOneHp: oneHp,
+  })]));
+  const topBase = S.strongest(base);
+  // HP uses a different formula (adds level + 10), so it isn't comparable to the other final stats.
+  const { hp: _hp, ...battleStats } = yours;
+  const topYours = S.strongest(battleStats);
+
+  const header = el("div", "stat stat-head");
+  header.setAttribute("role", "row");
+  ["Stat", "Base", "", `Lv. ${calc.level} range`, "Yours"].forEach((h) => {
+    const cell = el("span", "", h);
+    cell.setAttribute("role", "columnheader");
+    header.append(cell);
+  });
+
   const rows = stats.map((s) => {
     const row = el("div", "stat");
+    row.setAttribute("role", "row");
+
+    const name = el("span", "stat-name", STAT_LABELS[s.name] || s.name);
+    if (s.name === boosted) name.append(el("span", "nature-up", " ▲"));
+    if (s.name === hindered) name.append(el("span", "nature-down", " ▼"));
+
+    const baseCell = el("span", "stat-value", s.value);
+    if (topBase.includes(s.name)) { baseCell.classList.add("top"); baseCell.prepend("★ "); }
+
     const bar = el("div", "stat-bar");
     const fill = el("div", "stat-fill");
     fill.style.width = `${Math.min(100, (s.value / 255) * 100)}%`;
     fill.classList.add(s.value >= 100 ? "high" : s.value >= 60 ? "mid" : "low");
     bar.append(fill);
-    row.append(el("span", "stat-name", STAT_LABELS[s.name] || s.name), el("span", "stat-value", s.value), bar);
+
+    const range = S.statRange(s.name, s.value, calc.level, oneHp);
+    const rangeCell = el("span", "stat-range", `${range.min}–${range.max}`);
+
+    const yoursCell = el("span", "stat-yours", yours[s.name]);
+    if (topYours.includes(s.name)) yoursCell.classList.add("top");
+
+    [name, baseCell, bar, rangeCell, yoursCell].forEach((c) => c.setAttribute("role", "cell"));
+    row.append(name, baseCell, bar, rangeCell, yoursCell);
     return row;
   });
-  const total = stats.reduce((sum, s) => sum + s.value, 0);
+
   const totalRow = el("div", "stat stat-total");
-  totalRow.append(el("span", "stat-name", "Total"), el("span", "stat-value", total));
-  $("stats").replaceChildren(...rows, totalRow);
+  totalRow.setAttribute("role", "row");
+  const totalCells = [
+    el("span", "stat-name", "Total"),
+    el("span", "stat-value", stats.reduce((sum, s) => sum + s.value, 0)),
+    el("span"), el("span"),
+    el("span", "stat-yours", Object.values(yours).reduce((a, b) => a + b, 0)),
+  ];
+  totalCells.forEach((c) => c.setAttribute("role", "cell"));
+  totalRow.append(...totalCells);
+
+  $("stats").replaceChildren(header, ...rows, totalRow);
+
+  const yields = stats.filter((s) => s.ev_yield > 0).map((s) => `+${s.ev_yield} ${STAT_LABELS[s.name] || s.name}`);
+  $("ev-yield").textContent = yields.length ? `EV yield (earned for defeating it): ${yields.join(", ")}` : "";
+
+  const totalEvs = Object.values(calc.evs).reduce((a, b) => a + b, 0);
+  $("ev-total").textContent = `EVs used: ${totalEvs} / ${S.MAX_TOTAL_EV}`;
+  $("ev-total").classList.toggle("over", totalEvs > S.MAX_TOTAL_EV);
 }
+
+function numberInput(id, label, value, max, step) {
+  const wrap = el("label", "calc-field");
+  wrap.htmlFor = id;
+  const input = el("input");
+  Object.assign(input, { id, type: "number", min: 0, max, step, value, inputMode: "numeric" });
+  wrap.append(el("span", "muted", label), input);
+  return { wrap, input };
+}
+
+function clampInput(input, max) {
+  const n = Math.min(max, Math.max(0, Math.floor(Number(input.value) || 0)));
+  if (String(n) !== input.value) input.value = n;
+  return n;
+}
+
+function buildCalculator() {
+  const select = $("nature");
+  select.replaceChildren(...Object.entries(S.NATURES).map(([nature, [up, down]]) => {
+    const label = nature[0].toUpperCase() + nature.slice(1);
+    const effect = up ? ` (+${STAT_LABELS[up]} −${STAT_LABELS[down]})` : " (neutral)";
+    const opt = el("option", "", label + effect);
+    opt.value = nature;
+    return opt;
+  }));
+  select.value = calc.nature;
+  select.addEventListener("change", () => { calc.nature = select.value; renderStats(); });
+
+  const ivInputs = {};
+  const evInputs = {};
+  const rows = S.STAT_KEYS.map((stat) => {
+    const row = el("div", "calc-row");
+    const iv = numberInput(`iv-${stat}`, "IV", calc.ivs[stat], S.MAX_IV, 1);
+    const ev = numberInput(`ev-${stat}`, "EV", calc.evs[stat], S.MAX_EV, 4);
+    iv.input.addEventListener("input", () => { calc.ivs[stat] = clampInput(iv.input, S.MAX_IV); renderStats(); });
+    ev.input.addEventListener("input", () => { calc.evs[stat] = clampInput(ev.input, S.MAX_EV); renderStats(); });
+    ivInputs[stat] = iv.input;
+    evInputs[stat] = ev.input;
+    row.append(el("span", "stat-name", STAT_LABELS[stat]), iv.wrap, ev.wrap);
+    return row;
+  });
+  $("calc-grid").replaceChildren(...rows);
+
+  $("max-ivs").addEventListener("click", () => {
+    S.STAT_KEYS.forEach((k) => { calc.ivs[k] = S.MAX_IV; ivInputs[k].value = S.MAX_IV; });
+    renderStats();
+  });
+  $("reset-evs").addEventListener("click", () => {
+    S.STAT_KEYS.forEach((k) => { calc.evs[k] = 0; evInputs[k].value = 0; });
+    renderStats();
+  });
+
+  const levelInput = $("level");
+  const setLevel = (value) => {
+    calc.level = Math.min(100, Math.max(1, Math.floor(Number(value) || 1)));
+    levelInput.value = calc.level;
+    document.querySelectorAll("[data-level]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(Number(b.dataset.level) === calc.level)));
+    renderStats();
+  };
+  levelInput.addEventListener("change", () => setLevel(levelInput.value));
+  document.querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => setLevel(b.dataset.level)));
+  setLevel(calc.level);
+}
+
+buildCalculator();
 
 function renderMatchups(matchups) {
   const groups = MATCHUP_LABELS.filter(([key]) => matchups[key] && matchups[key].length).map(([key, label]) => {

@@ -221,7 +221,10 @@ def get_card(query: str) -> dict:
             {"name": display_name(a["ability"]["name"]), "hidden": a["is_hidden"]}
             for a in sorted(pokemon["abilities"], key=lambda a: a["slot"])
         ],
-        "stats": [{"name": s["stat"]["name"], "value": s["base_stat"]} for s in pokemon["stats"]],
+        "stats": [
+            {"name": s["stat"]["name"], "value": s["base_stat"], "ev_yield": s.get("effort", 0)}
+            for s in pokemon["stats"]
+        ],
         "artwork": artwork.get("front_default") or pokemon["sprites"].get("front_default"),
         "artwork_shiny": artwork.get("front_shiny") or pokemon["sprites"].get("front_shiny"),
         "cry": (pokemon.get("cries") or {}).get("latest"),

@@ -10,6 +10,7 @@ A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python
 
 - **Forgiving search:** autocomplete as you type, by name or Pokédex number (`25`, `#025`). Handles punctuation (`Mr. Mime`, `Farfetch'd`, `Nidoran♀`) and suggests a match for typos ("charizrd" → *Did you mean Charizard?*)
 - **Full card:** official artwork with a shiny toggle, the Pokémon's cry, type badges, genus and Pokédex entry, height and weight in metric and imperial, abilities (hidden ones marked), and color-coded base-stat bars
+- **IVs, EVs and stat ranges:** each stat's EV yield, the lowest-to-highest value it can reach at any level (0 IV/0 EV/hindering nature up to 31 IV/252 EV/boosting nature), and a calculator where you enter your own Pokémon's level, nature, IVs and EVs to see its real stats. The strongest stat is starred, and the formulas are verified against Bulbapedia's worked example
 - **Type matchups:** 4×/2× weaknesses, ½×/¼× resistances and immunities, calculated for dual types
 - **Evolution chain:** includes branching lines (all eight Eevee evolutions) and how each evolution happens (Lv. 36, Water Stone, Trade, high friendship…). Click any stage to open it
 - **Shareable links:** `?p=charizard` opens straight to a Pokémon, and the back button works
@@ -50,6 +51,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 flask --app main run --debug            # http://127.0.0.1:5000
 python -m unittest -v test_app          # 23 tests, PokeAPI mocked (no network needed)
+node --test tests/stats.test.js         # stat formula tests
 ```
 
 ## Deployment setup (one time)

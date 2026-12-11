@@ -8,5 +8,6 @@ __pycache__/
 venv/
 .venv/
 test_app.py
+tests/
 README.md
 docs/

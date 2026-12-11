@@ -49,7 +49,8 @@ FIXTURES = {
             {"slot": 3, "is_hidden": True, "ability": {"name": "solar-power"}},
             {"slot": 1, "is_hidden": False, "ability": {"name": "blaze"}},
         ],
-        "stats": [{"base_stat": 78, "stat": {"name": "hp"}}, {"base_stat": 100, "stat": {"name": "speed"}}],
+        "stats": [{"base_stat": 78, "effort": 0, "stat": {"name": "hp"}},
+                  {"base_stat": 100, "effort": 3, "stat": {"name": "special-attack"}}],
         "sprites": {"front_default": "front.png", "front_shiny": "shiny.png",
                     "other": {"official-artwork": {"front_default": "art.png", "front_shiny": "art-shiny.png"}}},
         "cries": {"latest": "6.ogg"},
@@ -173,6 +174,7 @@ class CardTest(PokeapiTestCase):
         self.assertEqual([[m["name"] for m in s] for s in card["evolution"]],
                          [["charmander"], ["charmeleon"], ["charizard"]])
         self.assertEqual(card["evolution"][2][0]["trigger"], "Lv. 36")
+        self.assertEqual(card["stats"][1], {"name": "special-attack", "value": 100, "ev_yield": 3})
 
     def test_species_default_variety_used(self):
         card = pokeapi.get_card("deoxys")
