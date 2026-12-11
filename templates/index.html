@@ -1,26 +1,5 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pokédex</title>
-  <meta name="description" content="Search any Pokémon for stats, type weaknesses and evolution chain.">
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=app_version) }}">
-  <script src="{{ url_for('static', filename='theme.js', v=app_version) }}"></script>
-</head>
-<body data-version="{{ app_version }}">
-  <header class="site-header">
-    <a class="brand" href="/"><span class="brand-ball" aria-hidden="true"></span>Pokédex</a>
-    <div class="header-right">
-      <nav class="site-nav" aria-label="Main">
-        <a href="/" aria-current="page">Pokédex</a>
-        <a href="/team">Team builder</a>
-      </nav>
-      <button id="theme-btn" type="button" class="theme-btn" aria-label="Color theme">🌓 Auto</button>
-    </div>
-  </header>
-
-  <main class="page">
+{% extends "base.html" %}
+{% block content %}
     <form id="search-form" class="search" role="search" autocomplete="off">
       <label for="search-input" class="visually-hidden">Pokémon name or number</label>
       <div class="combo">
@@ -30,6 +9,7 @@
         <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
       </div>
       <button type="submit" class="btn">Search</button>
+      <button type="button" id="random-btn" class="btn btn-secondary" aria-label="Random Pokémon" title="Random Pokémon">🎲</button>
     </form>
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -59,6 +39,28 @@
           <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png"
                alt="" width="190" height="190" class="art-front">
         </div>
+      </div>
+
+      <div class="home-row">
+        <section id="potd" class="home-panel" aria-labelledby="potd-heading" hidden>
+          <h2 id="potd-heading" class="steps-heading">Pokémon of the Day</h2>
+          <a id="potd-link" class="potd-card" href="/">
+            <img id="potd-img" alt="" width="140" height="140">
+            <span class="potd-text">
+              <span id="potd-num" class="muted"></span>
+              <strong id="potd-name" class="potd-name"></strong>
+              <span id="potd-types" class="types"></span>
+              <span class="muted potd-cta">See its page →</span>
+            </span>
+          </a>
+          <a class="quiz-promo" href="/quiz">🎯 Play today's “Who's that Pokémon?”</a>
+        </section>
+
+        <section id="favorites" class="home-panel" aria-labelledby="favorites-heading" hidden>
+          <h2 id="favorites-heading" class="steps-heading">Your favorites</h2>
+          <ol id="favorites-list" class="fav-list"></ol>
+          <a class="muted fav-all" href="/browse?cat=favorites">See all in Browse →</a>
+        </section>
       </div>
 
       <h2 class="steps-heading">How to use the Pokédex</h2>
@@ -99,6 +101,12 @@
           <p>Tap <strong>Add to team</strong> on any Pokémon, or open the <a href="/team">Team builder</a>, to pick six
             and see your team's shared weaknesses and coverage gaps. Share it with one link.</p>
         </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">🧭</span>
+          <h3>Explore</h3>
+          <p><a href="/browse">Browse</a> every Pokémon by type, generation or stat ("fastest Fire types"), hit 🎲 for a
+            random one, star favorites with <strong>☆</strong>, and play the daily <a href="/quiz">Who's that Pokémon?</a></p>
+        </li>
       </ol>
       <p class="tip muted">Tip: every Pokémon has its own link (for example <code>?p=charizard-mega-x</code>), so you can bookmark or share it.</p>
     </section>
@@ -111,6 +119,7 @@
             <button id="shiny-btn" type="button" class="chip-btn" aria-pressed="false">✨ Shiny</button>
             <button id="cry-btn" type="button" class="chip-btn">🔊 Cry</button>
             <button id="cry-legacy-btn" type="button" class="chip-btn" title="The original 8-bit cry">📻 Original cry</button>
+            <button id="fav-btn" type="button" class="chip-btn fav-btn" aria-pressed="false">☆ Favorite</button>
             <button id="team-btn" type="button" class="chip-btn team-btn" aria-pressed="false">➕ Add to team</button>
             <a id="team-link" class="chip-btn team-link" href="/team" hidden>View team</a>
           </div>
@@ -240,13 +249,8 @@
         <div id="gallery" class="gallery"></div>
       </section>
     </article>
-  </main>
-
-  <footer class="site-footer">
-    Data from <a href="https://pokeapi.co">PokeAPI</a>. Unofficial fan project; Pokémon and its names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.
-  </footer>
-
+{% endblock %}
+{% block scripts %}
   <script src="{{ url_for('static', filename='stats.js', v=app_version) }}"></script>
   <script src="{{ url_for('static', filename='scripts.js', v=app_version) }}"></script>
-</body>
-</html>
+{% endblock %}

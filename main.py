@@ -61,6 +61,16 @@ def team_page():
     return render_template("team.html")
 
 
+@app.route("/browse")
+def browse_page():
+    return render_template("browse.html")
+
+
+@app.route("/quiz")
+def quiz_page():
+    return render_template("quiz.html")
+
+
 @app.route("/api/team")
 def team():
     raw = [q for q in request.args.get("members", "").split(",") if q.strip()]

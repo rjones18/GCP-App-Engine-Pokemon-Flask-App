@@ -26,8 +26,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt pip-audit==2.10.1
       - run: python -m unittest -v test_app
-      - name: Stat formula tests (JavaScript)
-        run: node --test tests/stats.test.js
+      - name: JavaScript tests (stat formulas, shared helpers)
+        run: node --test tests/stats.test.js tests/common.test.js
       - run: pip-audit -r requirements.txt
 
   deploy:

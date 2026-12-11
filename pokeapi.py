@@ -129,6 +129,10 @@ def form_label(species: str, variety: str) -> str:
         return " ".join(["Mega", *(p.upper() for p in parts[1:])])
     if parts[0] == "gmax":
         return "Gigantamax"
+    if "mega" in parts or "gmax" in parts:  # e.g. meowstic-male-mega, urshifu-rapid-strike-gmax
+        marker = "mega" if "mega" in parts else "gmax"
+        rest = display_name("-".join(p for p in parts if p != marker))
+        return f"{'Mega' if marker == 'mega' else 'Gigantamax'} ({rest})"
     if parts[0] in REGIONAL and parts[-1] != "cap":
         return " ".join([REGIONAL[parts[0]], *(p.capitalize() for p in parts[1:])])
     return display_name("-".join(parts))
@@ -143,6 +147,10 @@ def form_title(species: str, species_display: str, variety: str) -> str:
         return " ".join(["Mega", species_display, *(p.upper() for p in parts[1:])])
     if parts[0] == "gmax":
         return f"Gigantamax {species_display}"
+    if "mega" in parts or "gmax" in parts:  # e.g. "Mega Meowstic (Male)", "Gigantamax Urshifu (Rapid Strike)"
+        marker = "mega" if "mega" in parts else "gmax"
+        rest = display_name("-".join(p for p in parts if p != marker))
+        return f"{'Mega' if marker == 'mega' else 'Gigantamax'} {species_display} ({rest})"
     if parts[0] in REGIONAL and parts[-1] != "cap":
         extra = " ".join(p.capitalize() for p in parts[1:])
         return f"{REGIONAL[parts[0]]} {species_display}" + (f" ({extra})" if extra else "")

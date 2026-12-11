@@ -309,6 +309,8 @@ class FormLabelTest(unittest.TestCase):
             ("darmanitan", "darmanitan-galar-zen", "Galarian Zen", "Galarian Darmanitan (Zen)"),
             ("deoxys", "deoxys-attack", "Attack", "Deoxys (Attack)"),
             ("pikachu", "pikachu-alola-cap", "Alola Cap", "Pikachu (Alola Cap)"),
+            ("meowstic", "meowstic-male-mega", "Mega (Male)", "Mega Meowstic (Male)"),
+            ("urshifu", "urshifu-rapid-strike-gmax", "Gigantamax (Rapid Strike)", "Gigantamax Urshifu (Rapid Strike)"),
         ]
         for species, variety, label, title in cases:
             with self.subTest(variety=variety):
@@ -493,12 +495,12 @@ class RouteTest(PokeapiTestCase):
     def test_assets_are_versioned(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertRegex(html, r'/static/scripts\.js\?v=[\w-]+')
-        self.assertRegex(html, r'<body data-version="[\w-]+">')
+        self.assertRegex(html, r'<body data-version="[\w-]+"')
 
     def test_index_has_instructions(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("How to use the Pokédex", html)
-        self.assertEqual(html.count('class="step"'), 6)
+        self.assertEqual(html.count('class="step"'), 7)
         self.assertIn('data-try="charizard-mega-x"', html)
 
     def test_pokemon_found(self):
@@ -547,6 +549,24 @@ class RouteTest(PokeapiTestCase):
         self.assertEqual(self.client.get("/api/team?members=pikachu,<x>").status_code, 400)
         empty = self.client.get("/api/team?members=").get_json()
         self.assertEqual((empty["members"], empty["analysis"]), ([], None))
+
+    def test_browse_and_quiz_pages(self):
+        for path, marker in (("/browse", 'id="browse-grid"'), ("/quiz", 'id="quiz-img"')):
+            with self.subTest(path=path):
+                html = self.client.get(path).get_data(as_text=True)
+                self.assertIn(marker, html)
+                self.assertIn(f'href="{path}" aria-current="page"', html)  # active nav link
+                self.assertRegex(html, r'data-index-url="/static/data/pokedex-index\.json\?v=')
+
+    def test_index_file_is_complete(self):
+        import json
+        from pathlib import Path
+        data = json.loads((Path(__file__).parent / "static" / "data" / "pokedex-index.json").read_text())
+        self.assertGreaterEqual(data["species"], 1025)
+        kinds = {e["kind"] for e in data["pokemon"]}
+        self.assertTrue({"base", "mega", "gmax", "regional"} <= kinds)
+        e = next(e for e in data["pokemon"] if e["form"] == "charizard-mega-x")
+        self.assertEqual((e["display"], e["num"], e["types"], len(e["stats"])), ("Mega Charizard X", 6, ["fire", "dragon"], 6))
 
     def test_team_page(self):
         resp = self.client.get("/team")

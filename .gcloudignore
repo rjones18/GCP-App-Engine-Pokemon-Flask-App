@@ -9,5 +9,6 @@ venv/
 .venv/
 test_app.py
 tests/
+scripts/
 README.md
 docs/

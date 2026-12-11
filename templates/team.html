@@ -1,26 +1,7 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team builder · Pokédex</title>
-  <meta name="description" content="Build a team of six Pokémon and see its shared weaknesses and type coverage.">
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=app_version) }}">
-  <script src="{{ url_for('static', filename='theme.js', v=app_version) }}"></script>
-</head>
-<body data-version="{{ app_version }}">
-  <header class="site-header">
-    <a class="brand" href="/"><span class="brand-ball" aria-hidden="true"></span>Pokédex</a>
-    <div class="header-right">
-      <nav class="site-nav" aria-label="Main">
-        <a href="/">Pokédex</a>
-        <a href="/team" aria-current="page">Team builder</a>
-      </nav>
-      <button id="theme-btn" type="button" class="theme-btn" aria-label="Color theme">🌓 Auto</button>
-    </div>
-  </header>
-
-  <main class="page">
+{% extends "base.html" %}
+{% block title %}Team builder · Pokédex{% endblock %}
+{% block description %}Build a team of six Pokémon and see its shared weaknesses and type coverage.{% endblock %}
+{% block content %}
     <h1 class="page-title">Team builder</h1>
     <p class="lead">
       Pick up to six Pokémon to see which types your team is weak to, which it resists, and which types its
@@ -69,12 +50,7 @@
         attacks of its own types (STAB), not its full moveset.
       </p>
     </div>
-  </main>
-
-  <footer class="site-footer">
-    Data from <a href="https://pokeapi.co">PokeAPI</a>. Unofficial fan project; Pokémon and its names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.
-  </footer>
-
+{% endblock %}
+{% block scripts %}
   <script src="{{ url_for('static', filename='team.js', v=app_version) }}"></script>
-</body>
-</html>
+{% endblock %}

@@ -21,6 +21,9 @@ A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python
 - **Where to find it:** exact wild locations for Red/Blue through Sword/Shield and their DLC (method, levels, rate, time/weather conditions), merged across paired versions; for the newest games (BDSP, Legends: Arceus, Scarlet/Violet, Legends: Z-A) it shows regional Pokédex membership plus a Bulbapedia link, since PokeAPI has no locations for them yet
 - **Breeding & training:** gender ratio, egg groups, egg cycles, catch rate (with approximate catch chance), base friendship, growth rate and EV yield
 - **Team builder (`/team`):** pick up to six Pokémon (or tap **Add to team** on any card) to see shared weaknesses ("weak to Electric: 5 members, 1 resists"), a full defensive chart, and STAB coverage gaps. The team lives in the URL, so one link shares it
+- **Browse (`/browse`):** every Pokémon and form in a grid, filterable by generation, type, Legendary/Mythical/Mega/regional/Gigantamax and favorites, sortable by any stat ("fastest Fire types"); the view is kept in the URL
+- **Discovery:** 🎲 random Pokémon, a Pokémon of the Day on the home page (same for everyone each day), and ☆ favorites saved in your browser
+- **Who's that Pokémon? (`/quiz`):** guess from a silhouette with hints after each miss: a daily puzzle with streaks and a spoiler-free share button, plus endless practice by generation
 - **Type matchups:** 4×/2× weaknesses, ½×/¼× resistances and immunities, calculated for dual types
 - **Evolution chain:** includes branching lines (all eight Eevee evolutions) and how each evolution happens (Lv. 36, Water Stone, Trade, high friendship…). Click any stage to open it
 - **Shareable links:** `?p=charizard` opens straight to a Pokémon, and the back button works
@@ -61,7 +64,8 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python3 main.py                         # http://127.0.0.1:5001 (set PORT to change)
 python -m unittest -v test_app          # 23 tests, PokeAPI mocked (no network needed)
-node --test tests/stats.test.js         # stat formula tests
+node --test tests/stats.test.js tests/common.test.js   # stat formulas + shared helpers
+python scripts/build_index.py           # refresh static/data/pokedex-index.json (new Pokémon releases)
 ```
 
 ## Deployment setup (one time)

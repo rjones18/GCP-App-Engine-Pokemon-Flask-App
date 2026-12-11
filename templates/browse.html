@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Browse Pokémon · Pokédex{% endblock %}
+{% block description %}Browse every Pokémon by generation, type and category, sorted by any stat.{% endblock %}
+{% block content %}
+    <h1 class="page-title">Browse Pokémon</h1>
+    <p class="lead">Filter all 1,025 Pokémon and their forms, then sort by any stat, like "fastest Fire types".</p>
+
+    <form id="browse-filters" class="filters" autocomplete="off">
+      <label class="filter">
+        <span>Name</span>
+        <input id="f-q" type="search" placeholder="Filter by name" maxlength="40">
+      </label>
+      <label class="filter">
+        <span>Generation</span>
+        <select id="f-gen">
+          <option value="">All</option>
+          {% for n in range(1, 10) %}<option value="{{ n }}">Gen {{ ["I","II","III","IV","V","VI","VII","VIII","IX"][n - 1] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="filter">
+        <span>Type</span>
+        <select id="f-type">
+          <option value="">Any</option>
+          {% for t in ["normal","fire","water","electric","grass","ice","fighting","poison","ground","flying","psychic","bug","rock","ghost","dragon","dark","steel","fairy"] %}<option value="{{ t }}">{{ t|capitalize }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="filter">
+        <span>Show</span>
+        <select id="f-cat">
+          <option value="base">All Pokémon</option>
+          <option value="legendary">Legendary</option>
+          <option value="mythical">Mythical</option>
+          <option value="mega">Mega Evolutions</option>
+          <option value="regional">Regional forms</option>
+          <option value="gmax">Gigantamax</option>
+          <option value="all">Every form</option>
+          <option value="favorites">★ My favorites</option>
+        </select>
+      </label>
+      <label class="filter">
+        <span>Sort by</span>
+        <select id="f-sort">
+          <option value="num">Pokédex number</option>
+          <option value="name">Name (A–Z)</option>
+          <option value="total">Base stat total</option>
+          <option value="0">HP</option>
+          <option value="1">Attack</option>
+          <option value="2">Defense</option>
+          <option value="3">Sp. Atk</option>
+          <option value="4">Sp. Def</option>
+          <option value="5">Speed</option>
+        </select>
+      </label>
+      <button type="button" id="f-reset" class="chip-btn">Reset</button>
+    </form>
+
+    <p id="browse-count" class="status" role="status" aria-live="polite">Loading Pokémon…</p>
+    <ol id="browse-grid" class="browse-grid"></ol>
+    <div class="browse-more"><button type="button" id="browse-more" class="chip-btn" hidden>Show more</button></div>
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='browse.js', v=app_version) }}"></script>
+{% endblock %}

@@ -77,6 +77,7 @@ function renderCard(p) {
 
   renderForms(p);
   renderTeamButton();
+  renderFavButton();
   renderGallery();
   renderStats();
   renderMatchups(p.matchups);
@@ -716,6 +717,66 @@ $("team-btn").addEventListener("click", () => {
   renderTeamButton();
 });
 
+// ------------------------------------- random, Pokémon of the Day, favorites ---
+
+// Links on the home page open Pokémon in place instead of reloading the page.
+function openInPlace(link, form) {
+  link.href = `/?p=${encodeURIComponent(form)}`;
+  link.onclick = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;  // keep "open in new tab"
+    e.preventDefault();
+    load(form);
+    window.scrollTo(0, 0);
+  };
+}
+
+$("random-btn").addEventListener("click", () => {
+  Dex.loadIndex()
+    .then((entries) => load(Dex.randomPick(entries).form))
+    .catch((err) => setStatus(err.message, true));
+});
+
+function renderHome() {
+  Dex.loadIndex().then((entries) => {
+    const p = Dex.dailyPick(entries, Dex.dayKey(), "potd");
+    $("potd-img").src = Dex.artworkUrl(p.art);
+    $("potd-num").textContent = `#${String(p.num).padStart(4, "0")}`;
+    $("potd-name").textContent = p.display;
+    $("potd-types").replaceChildren(...p.types.map(Dex.typeBadge));
+    openInPlace($("potd-link"), p.form);
+    $("potd").hidden = false;
+  }).catch(() => { $("potd").hidden = true; });
+
+  const favorites = Dex.getFavorites();
+  $("favorites").hidden = !favorites.length;
+  $("favorites-list").replaceChildren(...favorites.slice(0, 12).map((f) => {
+    const li = Dex.el("li");
+    const link = Dex.el("a", "fav-tile");
+    const img = Dex.el("img");
+    img.src = f.artwork;
+    img.alt = "";
+    img.loading = "lazy";
+    link.append(img, Dex.el("span", "", f.display));
+    openInPlace(link, f.form);
+    li.append(link);
+    return li;
+  }));
+}
+
+function renderFavButton() {
+  if (!current) return;
+  const on = Dex.isFavorite(current.form);
+  $("fav-btn").setAttribute("aria-pressed", String(on));
+  $("fav-btn").textContent = on ? "★ Favorite" : "☆ Favorite";
+}
+
+$("fav-btn").addEventListener("click", () => {
+  if (!current) return;
+  const on = Dex.toggleFavorite({ form: current.form, display: current.display, num: current.id, artwork: current.artwork });
+  setStatus(on ? `Added ${current.display} to your favorites.` : `Removed ${current.display} from your favorites.`);
+  renderFavButton();
+});
+
 // --------------------------------------------------------- Pokédex entries ---
 
 function renderFlavor(p) {
@@ -790,6 +851,7 @@ function showHome() {
   input.value = "";
   setStatus("");
   document.title = "Pokédex";
+  renderHome();
 }
 
 document.querySelectorAll("[data-try]").forEach((btn) =>
@@ -810,6 +872,7 @@ document.querySelectorAll(".jump a").forEach((a) => a.addEventListener("click", 
 }));
 
 const initial = new URLSearchParams(location.search).get("p");
+if (!initial) renderHome();
 if (initial) {
   intro.hidden = true;  // avoid flashing the instructions before a shared link loads
   history.replaceState({ p: initial }, "", location.href);  // so Back returns here, not to the intro
