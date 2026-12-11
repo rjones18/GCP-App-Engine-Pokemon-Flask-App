@@ -88,6 +88,47 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .status { min-height: 1.5rem; margin: 0.75rem 0; color: var(--muted); }
 .status.error { color: var(--accent); }
 
+/* Intro / how-to ------------------------------------------------------ */
+
+.intro { margin-top: 0.5rem; }
+.intro-hero {
+  display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.5rem; align-items: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 2rem; overflow: hidden;
+}
+.intro-text h1 { font-size: 2.1rem; margin-bottom: 0.75rem; }
+.lead { font-size: 1.05rem; color: var(--muted); margin: 0 0 1.25rem; }
+.try { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.try .chip-btn:hover { border-color: var(--accent); }
+
+.intro-art { position: relative; height: 260px; }
+.intro-art img { position: absolute; height: auto; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.18)); }
+.intro-art .art-back { width: 220px; right: 0; top: 0; opacity: 0.95; }
+.intro-art .art-side { width: 170px; left: 0; top: 30px; }
+.intro-art .art-front { width: 170px; left: 30%; bottom: -10px; animation: float 4s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-8px); } }
+
+.steps-heading { font-size: 1.3rem; margin: 2rem 0 1rem; }
+.steps {
+  list-style: none; margin: 0; padding: 0; counter-reset: step;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem;
+}
+.step {
+  position: relative; counter-increment: step;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.1rem 1.2rem;
+}
+.step::before {
+  content: counter(step); position: absolute; top: 1rem; right: 1rem;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-text); font-size: 0.8rem; font-weight: 700;
+}
+.step-icon { font-size: 1.6rem; line-height: 1; }
+.step h3 { margin: 0.5rem 0 0.35rem; font-size: 1.05rem; }
+.step p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+.step p strong, .step p em { color: var(--text); }
+.tip { margin-top: 1.25rem; font-size: 0.85rem; }
+.tip code { white-space: nowrap; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.05rem 0.35rem; }
+
 /* Card ---------------------------------------------------------------- */
 
 .card {
@@ -235,6 +276,12 @@ input[type="number"], select {
 @keyframes pop { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 @media (max-width: 680px) {
+  .intro-hero { grid-template-columns: 1fr; padding: 1.25rem; }
+  .intro-text h1 { font-size: 1.6rem; }
+  .intro-art { height: 190px; order: -1; }
+  .intro-art .art-back { width: 160px; }
+  .intro-art .art-side { width: 120px; top: 25px; }
+  .intro-art .art-front { width: 125px; left: 32%; }
   .card-top { grid-template-columns: 1fr; gap: 1rem; }
   .art { max-width: 260px; margin: 0 auto; }
   .name { font-size: 1.8rem; }
@@ -243,7 +290,7 @@ input[type="number"], select {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .art img, .stat-fill { animation: none; transition: none; }
+  .art img, .stat-fill, .intro-art .art-front { animation: none; transition: none; }
 }
 
 /* Type colors --------------------------------------------------------- */

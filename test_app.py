@@ -283,6 +283,12 @@ class RouteTest(PokeapiTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn(b'id="search-input"', resp.data)
 
+    def test_index_has_instructions(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("How to use the Pokédex", html)
+        self.assertEqual(html.count('class="step"'), 5)
+        self.assertIn('data-try="charizard-mega-x"', html)
+
     def test_pokemon_found(self):
         resp = self.client.get("/api/pokemon/charizard")
         self.assertEqual(resp.status_code, 200)

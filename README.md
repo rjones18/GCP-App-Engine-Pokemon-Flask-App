@@ -8,6 +8,7 @@ A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python
 
 ## Features
 
+- **Built-in guide:** the home page explains how to use each part of the site, with one-click examples (Pikachu, Mega Charizard X, Alolan Raichu…)
 - **Forgiving search:** autocomplete as you type, by name or Pokédex number (`25`, `#025`). Handles punctuation (`Mr. Mime`, `Farfetch'd`, `Nidoran♀`) and suggests a match for typos ("charizrd" → *Did you mean Charizard?*)
 - **Full card:** official artwork with a shiny toggle, the Pokémon's cry, type badges, genus and Pokédex entry, height and weight in metric and imperial, abilities (hidden ones marked), and color-coded base-stat bars
 - **Stat potential table:** each stat's EV yield, plus a table showing how high or low every stat can go at Lv. 50 and Lv. 100 depending on training: from minimum (0 IVs, 0 EVs, lowering nature) through perfect IVs with no EVs, up to max (31 IVs, 252 EVs) with a lowering, neutral or raising nature. A calculator takes your own Pokémon's level, nature, IVs and EVs and shows its real stats against the possible range. The formulas use the games' integer math and are verified against Bulbapedia's worked example

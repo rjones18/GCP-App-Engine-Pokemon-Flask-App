@@ -6,6 +6,7 @@ const input = $("search-input");
 const list = $("suggestions");
 const statusEl = $("status");
 const card = $("card");
+const intro = $("intro");
 
 const STAT_LABELS = {
   "hp": "HP", "attack": "Attack", "defense": "Defense",
@@ -80,6 +81,7 @@ function renderCard(p) {
   renderEvolution(p.evolution, p.name);
 
   card.hidden = false;
+  intro.hidden = true;
   document.title = `${p.display} · Pokédex`;
 }
 
@@ -344,6 +346,7 @@ async function load(query, { push = true } = {}) {
       let msg = data.error || "Something went wrong.";
       if (data.suggestions && data.suggestions.length) msg += ` Did you mean ${data.suggestions.join(", ")}?`;
       setStatus(msg, true);
+      if (card.hidden) intro.hidden = false;
       return;
     }
     renderCard(data);
@@ -353,6 +356,7 @@ async function load(query, { push = true } = {}) {
   } catch (err) {
     console.error(err);
     setStatus("Network error. Check your connection and try again.", true);
+    if (card.hidden) intro.hidden = false;
   }
 }
 
@@ -434,9 +438,26 @@ $("cry-btn").addEventListener("click", () => {
   if (current && current.cry) new Audio(current.cry).play().catch(() => setStatus("Couldn't play the cry.", true));
 });
 
+function showHome() {
+  current = null;
+  card.hidden = true;
+  intro.hidden = false;
+  input.value = "";
+  setStatus("");
+  document.title = "Pokédex";
+}
+
+document.querySelectorAll("[data-try]").forEach((btn) =>
+  btn.addEventListener("click", () => load(btn.dataset.try)));
+
 window.addEventListener("popstate", (e) => {
   if (e.state && e.state.p) load(e.state.p, { push: false });
+  else showHome();
 });
 
 const initial = new URLSearchParams(location.search).get("p");
-if (initial) load(initial, { push: false });
+if (initial) {
+  intro.hidden = true;  // avoid flashing the instructions before a shared link loads
+  history.replaceState({ p: initial }, "", location.href);  // so Back returns here, not to the intro
+  load(initial, { push: false });
+}
