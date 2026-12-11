@@ -110,6 +110,16 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .genus { margin: 0.2rem 0 0.75rem; color: var(--muted); }
 .flavor { margin: 1rem 0; }
 
+.forms { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.75rem; }
+.form-btn {
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  padding: 0.3rem 0.8rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 600;
+}
+.form-btn:hover { border-color: var(--accent); }
+.form-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.form-mega:not([aria-pressed="true"]) { border-color: #a453c4; }
+.form-gmax:not([aria-pressed="true"]) { border-color: #e8703a; }
+
 .types { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .type {
   display: inline-block; padding: 0.15rem 0.7rem; border-radius: 999px;

@@ -87,32 +87,130 @@ def display_name(slug: str) -> str:
     return " ".join(part.capitalize() for part in slug.split("-"))
 
 
+def variety_names() -> list[str]:
+    """Every Pokémon slug PokeAPI knows, including forms like "charizard-mega-x"."""
+    return [p["name"] for p in _get_json("pokemon?limit=2000")["results"]]
+
+
+# --------------------------------------------------------------------------- #
+# Forms (Mega Evolutions, Gigantamax, regional forms, ...)
+# --------------------------------------------------------------------------- #
+
+REGIONAL = {"alola": "Alolan", "galar": "Galarian", "hisui": "Hisuian", "paldea": "Paldean"}
+
+# Words people type before a name ("Mega Charizard", "Alolan Raichu") -> PokeAPI's form suffix.
+FORM_PREFIXES = {
+    "mega": "mega", "gigantamax": "gmax", "gmax": "gmax",
+    "alolan": "alola", "galarian": "galar", "hisuian": "hisui", "paldean": "paldea",
+}
+
+
+def species_of(slug: str, index: list[dict]) -> dict | None:
+    """The species a form slug belongs to, by longest species-name prefix ("mr-mime-galar" -> mr-mime)."""
+    best = None
+    for e in index:
+        if (slug == e["name"] or slug.startswith(e["name"] + "-")) and (not best or len(e["name"]) > len(best["name"])):
+            best = e
+    return best
+
+
+def _form_suffix(species: str, variety: str) -> list[str]:
+    return variety[len(species) + 1:].split("-") if variety.startswith(species + "-") else variety.split("-")
+
+
+def form_label(species: str, variety: str) -> str:
+    """Short label for a form button: "Mega X", "Gigantamax", "Alolan", "Galarian Zen"."""
+    if variety == species:
+        return display_name(species)
+    parts = _form_suffix(species, variety)
+    if parts[0] == "mega":
+        return " ".join(["Mega", *(p.upper() for p in parts[1:])])
+    if parts[0] == "gmax":
+        return "Gigantamax"
+    if parts[0] in REGIONAL and parts[-1] != "cap":
+        return " ".join([REGIONAL[parts[0]], *(p.capitalize() for p in parts[1:])])
+    return display_name("-".join(parts))
+
+
+def form_title(species: str, species_display: str, variety: str) -> str:
+    """Full name for a form: "Mega Charizard X", "Gigantamax Charizard", "Alolan Raichu"."""
+    if variety == species:
+        return species_display
+    parts = _form_suffix(species, variety)
+    if parts[0] == "mega":
+        return " ".join(["Mega", species_display, *(p.upper() for p in parts[1:])])
+    if parts[0] == "gmax":
+        return f"Gigantamax {species_display}"
+    if parts[0] in REGIONAL and parts[-1] != "cap":
+        extra = " ".join(p.capitalize() for p in parts[1:])
+        return f"{REGIONAL[parts[0]]} {species_display}" + (f" ({extra})" if extra else "")
+    return f"{species_display} ({form_label(species, variety)})"
+
+
+def canonical_form(q: str, index: list[dict]) -> str:
+    """Rewrite "mega-charizard-x" -> "charizard-mega-x", "alolan-raichu" -> "raichu-alola"."""
+    head, _, rest = q.partition("-")
+    if head not in FORM_PREFIXES or not rest:
+        return q
+    species = species_of(rest, index)
+    if not species:
+        return q
+    tail = rest[len(species["name"]) + 1:]
+    return "-".join(p for p in (species["name"], FORM_PREFIXES[head], tail) if p)
+
+
+# --------------------------------------------------------------------------- #
+# Search
+# --------------------------------------------------------------------------- #
+
 def search(query: str, limit: int = 8) -> list[dict]:
-    """Autocomplete: Pokédex-number match, then prefix matches, then substring matches."""
+    """Autocomplete: Pokédex-number match, then species prefix/substring matches, then forms."""
     q = normalize(query)
     if not q:
         return []
     index = species_index()
     if q.isdigit():
         hits = [e for e in index if str(e["id"]).startswith(q)]
-    else:
-        prefix = [e for e in index if e["name"].startswith(q)]
-        inner = [e for e in index if q in e["name"] and not e["name"].startswith(q)]
-        hits = prefix + inner
-    return [{**e, "display": display_name(e["name"])} for e in hits[:limit]]
+        return [{**e, "display": display_name(e["name"])} for e in hits[:limit]]
+
+    prefix = [e for e in index if e["name"].startswith(q)]
+    inner = [e for e in index if q in e["name"] and not e["name"].startswith(q)]
+    results = [{**e, "display": display_name(e["name"])} for e in prefix + inner][:limit]
+
+    if len(results) < limit and len(q) >= 3:
+        species_names = {e["name"] for e in index}
+        head, _, rest = q.partition("-")
+        if head in FORM_PREFIXES:
+            # "mega-char" -> forms whose name starts with "char" and include "-mega"
+            marker = f"-{FORM_PREFIXES[head]}"
+            forms = [v for v in variety_names() if marker in v and v.startswith(rest)]
+        else:
+            forms = [v for v in variety_names() if q in v and v not in species_names]
+        for v in forms[: limit - len(results)]:
+            sp = species_of(v, index)
+            if sp:
+                results.append({"id": sp["id"], "name": v,
+                                "display": form_title(sp["name"], display_name(sp["name"]), v)})
+    return results
 
 
-def resolve(query: str) -> str:
-    """Return the species slug for a query, or raise NotFound with suggestions."""
+def resolve(query: str) -> tuple[str, str | None]:
+    """Return (species slug, form slug or None for the default form), or raise NotFound with suggestions."""
     q = normalize(query)
     index = species_index()
     by_name = {e["name"]: e for e in index}
     if q.isdigit():
         for e in index:
             if e["id"] == int(q):
-                return e["name"]
+                return e["name"], None
     elif q in by_name:
-        return q
+        return q, None
+    elif q:
+        form = canonical_form(q, index)
+        if form in set(variety_names()):
+            species = species_of(form, index)
+            if species:
+                return species["name"], form
     suggestions = difflib.get_close_matches(q, by_name.keys(), n=3, cutoff=0.6) if q else []
     raise NotFound([display_name(s) for s in suggestions])
 
@@ -195,10 +293,18 @@ def evolution_stages(chain: dict) -> list[list[dict]]:
 # --------------------------------------------------------------------------- #
 
 def get_card(query: str) -> dict:
-    slug = resolve(query)
+    slug, form = resolve(query)
     species = _get_json(f"pokemon-species/{slug}")
-    default = next(v for v in species["varieties"] if v["is_default"])
-    pokemon = _get_json(f"pokemon/{_id_from_url(default['pokemon']['url'])}")
+    varieties = species["varieties"]
+    if form:
+        chosen = next((v for v in varieties if v["pokemon"]["name"] == form), None)
+        if not chosen:
+            raise NotFound([])
+    else:
+        chosen = next(v for v in varieties if v["is_default"])
+    pokemon = _get_json(f"pokemon/{_id_from_url(chosen['pokemon']['url'])}")
+    species_display = _english(species.get("names", []), "name") or display_name(species["name"])
+    variety = chosen["pokemon"]["name"]
     chain = _get_json(species["evolution_chain"]["url"])["chain"] if species.get("evolution_chain") else None
 
     types = [t["type"]["name"] for t in sorted(pokemon["types"], key=lambda t: t["slot"])]
@@ -208,7 +314,16 @@ def get_card(query: str) -> dict:
     return {
         "id": species["id"],
         "name": species["name"],
-        "display": _english(species.get("names", []), "name") or display_name(species["name"]),
+        "display": species_display if chosen["is_default"] else form_title(species["name"], species_display, variety),
+        "species_display": species_display,
+        "form": variety,
+        "forms": [
+            {"name": v["pokemon"]["name"],
+             "label": species_display if v["pokemon"]["name"] == species["name"]
+             else form_label(species["name"], v["pokemon"]["name"]),
+             "default": v["is_default"]}
+            for v in varieties
+        ] if len(varieties) > 1 else [],
         "genus": _english(species.get("genera", []), "genus"),
         "flavor_text": " ".join(flavor.split()),
         "generation": species["generation"]["name"].replace("generation-", "").upper(),

@@ -18,6 +18,11 @@ def chain_node(id_, name, evolves_to=(), details=None):
 EN = {"name": "en", "url": f"{API}/language/9/"}
 
 FIXTURES = {
+    "pokemon?limit=2000": {"results": [{"name": n, "url": f"{API}/pokemon/{i}/"} for i, n in [
+        (1, "bulbasaur"), (4, "charmander"), (5, "charmeleon"), (6, "charizard"), (25, "pikachu"),
+        (122, "mr-mime"), (386, "deoxys-normal"), (10001, "deoxys-attack"),
+        (10034, "charizard-mega-x"), (10035, "charizard-mega-y"), (10196, "charizard-gmax"),
+    ]]},
     "pokemon-species?limit=2000": {"results": [
         species_ref(6, "charizard"), species_ref(1, "bulbasaur"), species_ref(4, "charmander"),
         species_ref(5, "charmeleon"), species_ref(25, "pikachu"), species_ref(122, "mr-mime"),
@@ -34,6 +39,8 @@ FIXTURES = {
         "varieties": [
             {"is_default": True, "pokemon": {"name": "charizard", "url": f"{API}/pokemon/6/"}},
             {"is_default": False, "pokemon": {"name": "charizard-mega-x", "url": f"{API}/pokemon/10034/"}},
+            {"is_default": False, "pokemon": {"name": "charizard-mega-y", "url": f"{API}/pokemon/10035/"}},
+            {"is_default": False, "pokemon": {"name": "charizard-gmax", "url": f"{API}/pokemon/10196/"}},
         ],
     },
     "pokemon-species/deoxys": {
@@ -55,6 +62,14 @@ FIXTURES = {
                     "other": {"official-artwork": {"front_default": "art.png", "front_shiny": "art-shiny.png"}}},
         "cries": {"latest": "6.ogg"},
     },
+    "pokemon/10034": {
+        "height": 17, "weight": 1105,
+        "types": [{"slot": 1, "type": {"name": "fire"}}, {"slot": 2, "type": {"name": "dragon"}}],
+        "abilities": [{"slot": 1, "is_hidden": False, "ability": {"name": "tough-claws"}}],
+        "stats": [{"base_stat": 130, "effort": 3, "stat": {"name": "attack"}}],
+        "sprites": {"other": {"official-artwork": {"front_default": "megax.png", "front_shiny": "megax-shiny.png"}}},
+        "cries": {"latest": "6.ogg"},
+    },
     "pokemon/386": {
         "height": 17, "weight": 608, "types": [{"slot": 1, "type": {"name": "psychic"}}],
         "abilities": [], "stats": [], "sprites": {"front_default": "deoxys.png"}, "cries": None,
@@ -73,6 +88,11 @@ FIXTURES = {
         "double_damage_from": [{"name": "rock"}, {"name": "electric"}, {"name": "ice"}],
         "half_damage_from": [{"name": "fighting"}, {"name": "bug"}, {"name": "grass"}],
         "no_damage_from": [{"name": "ground"}],
+    }},
+    "type/dragon": {"damage_relations": {
+        "double_damage_from": [{"name": "ice"}, {"name": "dragon"}, {"name": "fairy"}],
+        "half_damage_from": [{"name": n} for n in ("fire", "water", "grass", "electric")],
+        "no_damage_from": [],
     }},
     "type/psychic": {"damage_relations": {
         "double_damage_from": [{"name": "bug"}, {"name": "ghost"}, {"name": "dark"}],
@@ -110,7 +130,9 @@ class NormalizeTest(unittest.TestCase):
 class SearchTest(PokeapiTestCase):
     def test_prefix_before_substring(self):
         names = [r["name"] for r in pokeapi.search("char")]
-        self.assertEqual(names, ["charmander", "charmeleon", "charizard"])
+        # Species first (prefix order), then forms that contain the query
+        self.assertEqual(names, ["charmander", "charmeleon", "charizard",
+                                 "charizard-mega-x", "charizard-mega-y", "charizard-gmax"])
 
     def test_substring_match(self):
         self.assertEqual([r["name"] for r in pokeapi.search("mime")], ["mr-mime"])
@@ -122,13 +144,55 @@ class SearchTest(PokeapiTestCase):
         self.assertEqual(pokeapi.search("mr. mime")[0]["display"], "Mr Mime")
 
     def test_resolve_by_number_and_name(self):
-        self.assertEqual(pokeapi.resolve("6"), "charizard")
-        self.assertEqual(pokeapi.resolve("Mr. Mime"), "mr-mime")
+        self.assertEqual(pokeapi.resolve("6"), ("charizard", None))
+        self.assertEqual(pokeapi.resolve("Mr. Mime"), ("mr-mime", None))
+
+    def test_resolve_forms(self):
+        cases = {
+            "Mega Charizard X": ("charizard", "charizard-mega-x"),
+            "charizard-mega-y": ("charizard", "charizard-mega-y"),
+            "Gigantamax Charizard": ("charizard", "charizard-gmax"),
+            "deoxys attack": ("deoxys", "deoxys-attack"),
+        }
+        for query, expected in cases.items():
+            with self.subTest(query=query):
+                self.assertEqual(pokeapi.resolve(query), expected)
+
+    def test_search_mega_prefix(self):
+        results = pokeapi.search("mega char")
+        self.assertEqual([r["display"] for r in results], ["Mega Charizard X", "Mega Charizard Y"])
+        self.assertEqual(results[0]["id"], 6)  # species number, not the form's internal id
+
+    def test_search_includes_forms_after_species(self):
+        names = [r["name"] for r in pokeapi.search("charizard")]
+        self.assertEqual(names, ["charizard", "charizard-mega-x", "charizard-mega-y", "charizard-gmax"])
 
     def test_resolve_typo_suggests(self):
         with self.assertRaises(pokeapi.NotFound) as ctx:
             pokeapi.resolve("pikachuu")
         self.assertEqual(ctx.exception.args[0], ["Pikachu"])
+
+
+class FormLabelTest(unittest.TestCase):
+    def test_labels_and_titles(self):
+        cases = [
+            ("charizard", "charizard", "Charizard", "Charizard"),
+            ("charizard", "charizard-mega-x", "Mega X", "Mega Charizard X"),
+            ("garchomp", "garchomp-mega", "Mega", "Mega Garchomp"),
+            ("charizard", "charizard-gmax", "Gigantamax", "Gigantamax Charizard"),
+            ("raichu", "raichu-alola", "Alolan", "Alolan Raichu"),
+            ("darmanitan", "darmanitan-galar-zen", "Galarian Zen", "Galarian Darmanitan (Zen)"),
+            ("deoxys", "deoxys-attack", "Attack", "Deoxys (Attack)"),
+            ("pikachu", "pikachu-alola-cap", "Alola Cap", "Pikachu (Alola Cap)"),
+        ]
+        for species, variety, label, title in cases:
+            with self.subTest(variety=variety):
+                self.assertEqual(pokeapi.form_label(species, variety), label)
+                self.assertEqual(pokeapi.form_title(species, pokeapi.display_name(species), variety), title)
+
+    def test_species_of_prefers_longest_match(self):
+        index = [{"id": 122, "name": "mr-mime"}, {"id": 1, "name": "mr"}]
+        self.assertEqual(pokeapi.species_of("mr-mime-galar", index)["id"], 122)
 
 
 class MatchupTest(PokeapiTestCase):
@@ -176,12 +240,36 @@ class CardTest(PokeapiTestCase):
         self.assertEqual(card["evolution"][2][0]["trigger"], "Lv. 36")
         self.assertEqual(card["stats"][1], {"name": "special-attack", "value": 100, "ev_yield": 3})
 
+    def test_default_card_lists_forms(self):
+        card = pokeapi.get_card("charizard")
+        self.assertEqual(card["form"], "charizard")
+        self.assertEqual([f["label"] for f in card["forms"]], ["Charizard", "Mega X", "Mega Y", "Gigantamax"])
+        self.assertEqual([f["default"] for f in card["forms"]], [True, False, False, False])
+
+    def test_mega_form_card(self):
+        card = pokeapi.get_card("Mega Charizard X")
+        self.assertEqual(card["display"], "Mega Charizard X")
+        self.assertEqual((card["id"], card["name"], card["form"]), (6, "charizard", "charizard-mega-x"))
+        self.assertEqual(card["types"], ["fire", "dragon"])
+        self.assertEqual(card["abilities"], [{"name": "Tough Claws", "hidden": False}])
+        self.assertEqual(card["artwork"], "megax.png")
+        self.assertEqual(card["weight_kg"], 110.5)
+        # Fire/Dragon: no 4x weakness; Rock, Ground and Dragon are 2x
+        self.assertEqual(card["matchups"]["4"], [])
+        self.assertEqual(sorted(card["matchups"]["2"]), ["dragon", "ground", "rock"])
+        self.assertEqual(sorted(card["matchups"]["0.25"]), ["fire", "grass"])
+        # Species-level data is unchanged
+        self.assertEqual(card["genus"], "Flame Pokémon")
+        self.assertEqual(len(card["evolution"]), 3)
+
     def test_species_default_variety_used(self):
         card = pokeapi.get_card("deoxys")
         self.assertEqual(card["id"], 386)
         self.assertTrue(card["mythical"])
         self.assertEqual(card["evolution"], [])
         self.assertEqual(card["artwork"], "deoxys.png")  # falls back to the regular sprite
+        self.assertEqual(card["display"], "Deoxys")  # default form keeps the plain species name
+        self.assertEqual(card["form"], "deoxys-normal")
         self.assertIsNone(card["cry"])
 
 
@@ -216,6 +304,11 @@ class RouteTest(PokeapiTestCase):
         resp = self.client.get("/api/pokemon/pikachu")
         self.assertEqual(resp.status_code, 502)
         self.assertIn("unavailable", resp.get_json()["error"])
+
+    def test_mega_via_api(self):
+        resp = self.client.get("/api/pokemon/mega-charizard-x")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["form"], "charizard-mega-x")
 
     def test_search_endpoint(self):
         resp = self.client.get("/api/search?q=pika")

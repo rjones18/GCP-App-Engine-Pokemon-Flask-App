@@ -74,6 +74,7 @@ function renderCard(p) {
     return item;
   }));
 
+  renderForms(p);
   renderStats();
   renderMatchups(p.matchups);
   renderEvolution(p.evolution, p.name);
@@ -278,6 +279,20 @@ function buildCalculator() {
 
 buildCalculator();
 
+function renderForms(p) {
+  const container = $("forms");
+  container.hidden = !p.forms.length;
+  container.replaceChildren(...p.forms.map((f) => {
+    const btn = el("button", "form-btn", f.label);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(f.name === p.form));
+    if (/^Mega\b/.test(f.label)) btn.classList.add("form-mega");
+    if (f.label === "Gigantamax") btn.classList.add("form-gmax");
+    btn.addEventListener("click", () => { if (f.name !== p.form) load(f.name); });
+    return btn;
+  }));
+}
+
 function renderMatchups(matchups) {
   const groups = MATCHUP_LABELS.filter(([key]) => matchups[key] && matchups[key].length).map(([key, label]) => {
     const group = el("div", "matchup");
@@ -334,7 +349,7 @@ async function load(query, { push = true } = {}) {
     renderCard(data);
     setStatus("");
     input.value = data.display;
-    if (push) history.pushState({ p: data.name }, "", `?p=${encodeURIComponent(data.name)}`);
+    if (push) history.pushState({ p: data.form }, "", `?p=${encodeURIComponent(data.form)}`);
   } catch (err) {
     console.error(err);
     setStatus("Network error. Check your connection and try again.", true);
