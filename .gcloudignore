@@ -11,4 +11,5 @@ test_app.py
 tests/
 scripts/
 README.md
+cloudbuild.yaml
 docs/

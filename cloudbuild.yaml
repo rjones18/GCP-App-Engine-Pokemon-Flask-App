@@ -1,0 +1,86 @@
+# Cloud Build pipeline for the Pokédex (trigger: python-flask-trigger, pushes to main).
+#
+# 1. Python + JavaScript tests and a dependency audit
+# 2. Deploy a new App Engine version with NO traffic
+# 3. Smoke-test that version on its own URL
+# 4. Shift all traffic to it (a failed smoke test stops the build before this)
+# 5. Delete older versions created by this pipeline (keeps the newest 3; never touches others)
+
+steps:
+  - id: python-tests
+    name: python:3.13-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        pip install --quiet --disable-pip-version-check -r requirements.txt pip-audit==2.10.1
+        python -m unittest -v test_app
+        pip-audit -r requirements.txt
+
+  - id: js-tests
+    name: node:22-slim
+    entrypoint: node
+    args: ["--test", "tests/stats.test.js", "tests/common.test.js"]
+    waitFor: ["-"]  # runs in parallel with the Python tests
+
+  - id: deploy-no-traffic
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    waitFor: ["python-tests", "js-tests"]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        gcloud app deploy app.yaml --project "$PROJECT_ID" --version "sha-$SHORT_SHA" --no-promote --quiet
+        gcloud app versions describe "sha-$SHORT_SHA" --service default --project "$PROJECT_ID" \
+          --format 'value(versionUrl)' > /workspace/version_url
+
+  - id: smoke-test
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        url=$$(cat /workspace/version_url)
+        echo "Smoke testing $$url"
+        curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$$url/" -o /dev/null
+        curl -fsS --retry 3 --retry-all-errors "$$url/api/pokemon/pikachu" | grep -q '"name":"pikachu"'
+        curl -fsS --retry 3 --retry-all-errors "$$url/api/team?members=garchomp" | grep -q '"form":"garchomp"'
+        curl -fsS "$$url/static/data/pokedex-index.json" -o /dev/null
+        curl -fsS -I "$$url/" | grep -qi '^content-security-policy:'
+
+  - id: promote
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - gcloud app services set-traffic default --splits "sha-$SHORT_SHA=1" --project "$PROJECT_ID" --quiet
+
+  - id: verify-live-site
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - curl -fsS --retry 3 --retry-all-errors "${_SITE_URL}/api/pokemon/1" | grep -q '"name":"bulbasaur"'
+
+  - id: prune-old-versions
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        # Only versions this pipeline created (sha-*) with no traffic; keep the newest 3 for rollback.
+        gcloud app versions list --service default --project "$PROJECT_ID" \
+          --filter 'version.id ~ ^sha- AND traffic_split=0' --sort-by '~version.createTime' \
+          --format 'value(version.id)' | tail -n +4 \
+          | xargs -r gcloud app versions delete --service default --project "$PROJECT_ID" --quiet
+
+substitutions:
+  _SITE_URL: https://pythonapp.reggietestgcpdomain.com
+
+options:
+  logging: CLOUD_LOGGING_ONLY  # required when the trigger runs as a user-specified service account
+
+timeout: 1800s
