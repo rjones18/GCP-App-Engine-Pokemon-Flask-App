@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Who's that Pokémon? · Pokédex{% endblock %}
+{% block description %}Guess the Pokémon from its silhouette. A new daily puzzle every day, plus endless practice.{% endblock %}
+{% block content %}
+    <h1 class="page-title">Who's that Pokémon?</h1>
+    <p class="lead">Guess the Pokémon from its silhouette. Every wrong guess unlocks a hint; you get 5 tries.</p>
+
+    <div class="quiz-modes" role="tablist" aria-label="Quiz mode">
+      <button type="button" class="tab" role="tab" data-mode="daily" aria-selected="true">📅 Daily</button>
+      <button type="button" class="tab" role="tab" data-mode="practice" aria-selected="false">🔁 Practice</button>
+      <label id="practice-gen-wrap" class="filter inline" hidden>
+        <span>Generation</span>
+        <select id="practice-gen">
+          <option value="">All</option>
+          {% for n in range(1, 10) %}<option value="{{ n }}">Gen {{ ["I","II","III","IV","V","VI","VII","VIII","IX"][n - 1] }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <section class="quiz" aria-live="polite">
+      <div class="quiz-stage">
+        <img id="quiz-img" class="quiz-img silhouette" alt="A Pokémon silhouette" width="320" height="320" hidden>
+        <p id="quiz-loading" class="muted">Loading…</p>
+      </div>
+
+      <div class="quiz-side">
+        <p id="quiz-progress" class="quiz-progress"></p>
+        <form id="quiz-form" class="search" autocomplete="off">
+          <label for="quiz-input" class="visually-hidden">Your guess</label>
+          <input id="quiz-input" class="quiz-input" type="text" placeholder="Type your guess" maxlength="40"
+                 autocapitalize="off" spellcheck="false">
+          <button type="submit" class="btn">Guess</button>
+        </form>
+        <p id="quiz-feedback" class="status" role="status"></p>
+        <ul id="quiz-hints" class="quiz-hints"></ul>
+
+        <div id="quiz-result" class="quiz-result" hidden>
+          <p id="quiz-answer" class="quiz-answer"></p>
+          <div class="quiz-actions">
+            <a id="quiz-dex-link" class="chip-btn" href="/">See it in the Pokédex</a>
+            <button type="button" id="quiz-share" class="chip-btn">📋 Share result</button>
+            <button type="button" id="quiz-next" class="btn">Next Pokémon</button>
+          </div>
+        </div>
+
+        <div class="quiz-actions">
+          <button type="button" id="quiz-giveup" class="chip-btn">Give up</button>
+        </div>
+
+        <dl id="quiz-stats" class="quiz-stats"></dl>
+      </div>
+    </section>
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='quiz.js', v=app_version) }}"></script>
+{% endblock %}

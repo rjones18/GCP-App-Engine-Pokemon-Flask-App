@@ -1,0 +1,88 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test + dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt pip-audit==2.10.1
+      - run: python -m unittest -v test_app
+      - name: JavaScript tests (stat formulas, shared helpers)
+        run: node --test tests/stats.test.js tests/common.test.js
+      - run: pip-audit -r requirements.txt
+
+  deploy:
+    name: Deploy to App Engine
+    needs: test
+    # Runs only on main, and only once Workload Identity Federation is configured (see README).
+    if: github.event_name == 'push' && vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write   # mint the OIDC token exchanged for short-lived GCP credentials
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy new version without traffic
+        id: deploy
+        run: |
+          version="sha-${GITHUB_SHA::7}"
+          gcloud app deploy app.yaml --project "$PROJECT" --version "$version" --no-promote --quiet
+          url=$(gcloud app versions describe "$version" --service default --project "$PROJECT" --format 'value(versionUrl)')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test the new version
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$URL/" -o /dev/null
+          curl -fsS --retry 3 --retry-all-errors "$URL/api/pokemon/pikachu" | grep -q '"name":"pikachu"'
+          curl -fsS -I "$URL/" | grep -qi '^content-security-policy:'
+
+      - name: Shift all traffic to the new version
+        env:
+          VERSION: ${{ steps.deploy.outputs.version }}
+        run: gcloud app services set-traffic default --splits "$VERSION=1" --project "$PROJECT" --quiet
+
+      - name: Verify the live site
+        if: env.SITE_URL != ''
+        run: curl -fsS --retry 3 --retry-all-errors "$SITE_URL/api/pokemon/1" | grep -q '"name":"bulbasaur"'
+
+      - name: Delete old versions (keep the newest 3)
+        run: |
+          gcloud app versions list --service default --project "$PROJECT" \
+            --filter 'traffic_split=0' --sort-by '~version.createTime' --format 'value(version.id)' \
+            | tail -n +4 | xargs -r gcloud app versions delete --service default --project "$PROJECT" --quiet

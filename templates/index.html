@@ -1,45 +1,256 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title>Pokémon Info</title>
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
-</head>
-<body>
-    <!-- Add a navbar -->
-    <nav class="navbar navbar-dark bg-dark">
-        <a class="navbar-brand" href="/">👾 Pokémon Pokedex</a>
-    </nav>
-<!-- Update the HTML content with Bootstrap classes -->
-    <div class="container">
-        <h1 class="mb-4">Pokémon Pokedex</h1>
-        <img src="static/pokedex.jpg" alt="">
-        <form id="pokemon-form" class="form-inline">
-            <label class="mr-2" for="pokemon-name">Enter Pokémon Name:</label>
-            <input type="text" class="form-control mr-2" id="pokemon-name" name="pokemon-name" required>
-            <button type="submit" class="btn btn-primary">Search</button>
-        </form>
-        <div id="pokemon-info" class="mt-4" style="display:none;">            
-            <img id="sprite" src="" alt="Pokemon sprite" class="img-fluid mb-3">
-            <h2 id="name"></h2>
-            <p>Weight: <span id="weight"></span></p>
-            <p>Height: <span id="height"></span></p>
-            <p>Types: <span id="types"></span></p>
-            <p>Abilities: <span id="abilities"></span></p>
-            <div id="stats">  <!-- Add this div for stats -->
-                <h3>Stats:</h3>
-                <ul id="stats-list" class="list-unstyled"></ul>
+{% extends "base.html" %}
+{% block content %}
+    <form id="search-form" class="search" role="search" autocomplete="off">
+      <label for="search-input" class="visually-hidden">Pokémon name or number</label>
+      <div class="combo">
+        <input id="search-input" type="text" placeholder="Name or number, e.g. Charizard or 25"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
+               maxlength="40" required>
+        <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+      </div>
+      <button type="submit" class="btn">Search</button>
+      <button type="button" id="random-btn" class="btn btn-secondary" aria-label="Random Pokémon" title="Random Pokémon">🎲</button>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="intro" class="intro" aria-labelledby="intro-heading">
+      <div class="intro-hero">
+        <div class="intro-text">
+          <h1 id="intro-heading">Look up any Pokémon in seconds</h1>
+          <p class="lead">
+            Search all 1,025 Pokémon, plus Mega Evolutions and regional forms. See their stats, type
+            weaknesses, evolutions, and how high each stat can go when you train it.
+          </p>
+          <div class="try">
+            <span class="muted">Try:</span>
+            <button type="button" class="chip-btn" data-try="pikachu">Pikachu</button>
+            <button type="button" class="chip-btn" data-try="charizard-mega-x">Mega Charizard X</button>
+            <button type="button" class="chip-btn" data-try="eevee">Eevee</button>
+            <button type="button" class="chip-btn" data-try="raichu-alola">Alolan Raichu</button>
+            <button type="button" class="chip-btn" data-try="garchomp">Garchomp</button>
+          </div>
+        </div>
+        <div class="intro-art" aria-hidden="true">
+          <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/6.png"
+               alt="" width="220" height="220" class="art-back">
+          <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/445.png"
+               alt="" width="200" height="200" class="art-side">
+          <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png"
+               alt="" width="190" height="190" class="art-front">
+        </div>
+      </div>
+
+      <div class="home-row">
+        <section id="potd" class="home-panel" aria-labelledby="potd-heading" hidden>
+          <h2 id="potd-heading" class="steps-heading">Pokémon of the Day</h2>
+          <a id="potd-link" class="potd-card" href="/">
+            <img id="potd-img" alt="" width="140" height="140">
+            <span class="potd-text">
+              <span id="potd-num" class="muted"></span>
+              <strong id="potd-name" class="potd-name"></strong>
+              <span id="potd-types" class="types"></span>
+              <span class="muted potd-cta">See its page →</span>
+            </span>
+          </a>
+          <a class="quiz-promo" href="/quiz">🎯 Play today's “Who's that Pokémon?”</a>
+        </section>
+
+        <section id="favorites" class="home-panel" aria-labelledby="favorites-heading" hidden>
+          <h2 id="favorites-heading" class="steps-heading">Your favorites</h2>
+          <ol id="favorites-list" class="fav-list"></ol>
+          <a class="muted fav-all" href="/browse?cat=favorites">See all in Browse →</a>
+        </section>
+      </div>
+
+      <h2 class="steps-heading">How to use the Pokédex</h2>
+      <ol class="steps">
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">🔍</span>
+          <h3>Search</h3>
+          <p>Type a name or Pokédex number, like <em>Charizard</em>, <em>25</em> or <em>#150</em>. Suggestions
+            appear as you type; pick one with ↑ ↓ and Enter. Typos are fine: you'll get a "did you mean" suggestion.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">✨</span>
+          <h3>Switch forms</h3>
+          <p>Use the buttons under the name to switch to Mega Evolutions, Gigantamax and regional forms. You can also
+            search them directly, e.g. <em>Mega Charizard X</em>. Toggle <strong>Shiny</strong> or play its <strong>Cry</strong>.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">📊</span>
+          <h3>Read the stats</h3>
+          <p><strong>Base stats</strong> show raw strength (★ marks the best one). <strong>Stat potential</strong> shows
+            how low or high each stat can go at Lv. 50 and 100, from untrained up to max IVs, EVs and the best nature.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">🧮</span>
+          <h3>Calculate yours</h3>
+          <p>Open the <strong>Stat calculator</strong> and enter your Pokémon's level, nature, IVs and EVs to see its
+            exact stats next to the possible range.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">🛡️</span>
+          <h3>Plan battles</h3>
+          <p><strong>Type matchups</strong> list what it's weak to, resists and is immune to. Tap any Pokémon in the
+            <strong>Evolution</strong> chain to jump to it.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">👥</span>
+          <h3>Build a team</h3>
+          <p>Tap <strong>Add to team</strong> on any Pokémon, or open the <a href="/team">Team builder</a>, to pick six
+            and see your team's shared weaknesses and coverage gaps. Share it with one link.</p>
+        </li>
+        <li class="step">
+          <span class="step-icon" aria-hidden="true">🧭</span>
+          <h3>Explore</h3>
+          <p><a href="/browse">Browse</a> every Pokémon by type, generation or stat ("fastest Fire types"), hit 🎲 for a
+            random one, star favorites with <strong>☆</strong>, and play the daily <a href="/quiz">Who's that Pokémon?</a></p>
+        </li>
+      </ol>
+      <p class="tip muted">Tip: every Pokémon has its own link (for example <code>?p=charizard-mega-x</code>), so you can bookmark or share it.</p>
+    </section>
+
+    <article id="card" class="card" hidden>
+      <div class="card-top">
+        <figure class="art">
+          <img id="artwork" alt="" width="320" height="320">
+          <div class="art-controls">
+            <button id="shiny-btn" type="button" class="chip-btn" aria-pressed="false">✨ Shiny</button>
+            <button id="cry-btn" type="button" class="chip-btn">🔊 Cry</button>
+            <button id="cry-legacy-btn" type="button" class="chip-btn" title="The original 8-bit cry">📻 Original cry</button>
+            <button id="fav-btn" type="button" class="chip-btn fav-btn" aria-pressed="false">☆ Favorite</button>
+            <button id="team-btn" type="button" class="chip-btn team-btn" aria-pressed="false">➕ Add to team</button>
+            <a id="team-link" class="chip-btn team-link" href="/team" hidden>View team</a>
+          </div>
+        </figure>
+
+        <div class="identity">
+          <p id="number" class="number"></p>
+          <h1 id="name" class="name"></h1>
+          <p id="genus" class="genus"></p>
+          <div id="forms" class="forms" role="group" aria-label="Forms" hidden></div>
+          <div id="types" class="types"></div>
+          <div class="flavor-box">
+            <label for="flavor-game" class="visually-hidden">Pokédex entry from game</label>
+            <select id="flavor-game" class="flavor-game"></select>
+            <p id="flavor" class="flavor"></p>
+          </div>
+
+          <dl class="facts">
+            <div><dt>Height</dt><dd id="height"></dd></div>
+            <div><dt>Weight</dt><dd id="weight"></dd></div>
+            <div><dt>Generation</dt><dd id="generation"></dd></div>
+            <div><dt>Abilities</dt><dd id="abilities"></dd></div>
+          </dl>
+          <div id="ability-info" class="ability-info" role="region" aria-live="polite" hidden></div>
+        </div>
+      </div>
+
+      <nav class="jump" aria-label="Jump to section">
+        <a href="#stats-heading">Stats</a>
+        <a href="#moves-heading">Moves</a>
+        <a href="#matchups-heading">Matchups</a>
+        <a href="#evo-heading">Evolution</a>
+        <a href="#where-heading">Where to find</a>
+        <a href="#breeding-heading">Breeding</a>
+        <a href="#gallery-heading">Sprites</a>
+      </nav>
+
+      <section class="section" aria-labelledby="stats-heading">
+        <h2 id="stats-heading">Base stats</h2>
+        <p id="ev-yield" class="ev-yield"></p>
+        <div id="stats" class="stats"></div>
+      </section>
+
+      <section class="section" aria-labelledby="potential-heading">
+        <h2 id="potential-heading">Stat potential</h2>
+        <p class="note muted">
+          How high or low each stat can go depending on how it's trained: IVs (0–31), EVs (0–252) and nature.
+          ▼/▲ use a nature that lowers or raises <em>that</em> stat. Nature never affects HP.
+        </p>
+        <div class="table-scroll"><table id="potential" class="potential"></table></div>
+      </section>
+
+      <section class="section" aria-label="Stat calculator">
+        <details class="calc">
+          <summary>Stat calculator: enter your Pokémon's level, nature, IVs and EVs</summary>
+          <div class="calc-top">
+            <label for="level">Level</label>
+            <input id="level" type="number" min="1" max="100" value="50" inputmode="numeric">
+            <button type="button" class="chip-btn" data-level="50">50</button>
+            <button type="button" class="chip-btn" data-level="100">100</button>
+            <label for="nature">Nature</label>
+            <select id="nature"></select>
+          </div>
+          <div class="table-scroll"><table id="calc-result" class="potential"></table></div>
+          <div class="calc-top">
+            <button type="button" id="max-ivs" class="chip-btn">All IVs 31</button>
+            <button type="button" id="reset-evs" class="chip-btn">Reset EVs</button>
+            <span id="ev-total" class="ev-total" aria-live="polite"></span>
+          </div>
+          <div id="calc-grid" class="calc-grid"></div>
+        </details>
+      </section>
+
+      <section class="section" aria-labelledby="moves-heading">
+        <div class="section-head">
+          <h2 id="moves-heading">Moves</h2>
+          <div>
+            <label for="moves-game" class="visually-hidden">Game</label>
+            <select id="moves-game"></select>
+          </div>
+        </div>
+        <div id="moves-tabs" class="tabs" role="tablist" aria-label="How the move is learned"></div>
+        <p id="moves-status" class="note muted" role="status"></p>
+        <div class="table-scroll"><table id="moves-table" class="moves-table"></table></div>
+      </section>
+
+      <section class="section" aria-labelledby="matchups-heading">
+        <h2 id="matchups-heading">Type matchups <span class="muted">(damage taken)</span></h2>
+        <div id="matchups" class="matchups"></div>
+      </section>
+
+      <section class="section" aria-labelledby="evo-heading">
+        <h2 id="evo-heading">Evolution</h2>
+        <div id="evolution" class="evolution"></div>
+      </section>
+
+      <section class="section" aria-labelledby="where-heading">
+        <h2 id="where-heading">Where to find it</h2>
+        <p id="where-note" class="callout" hidden></p>
+        <h3 class="subheading">Newest games</h3>
+        <div id="where-newer" class="where-newer"></div>
+        <p class="note muted">
+          PokeAPI doesn't have exact locations for these games yet, so this shows whether it's in each game's Pokédex.
+          <a id="where-bulbapedia" href="#" target="_blank" rel="noopener noreferrer">Exact locations on Bulbapedia ↗</a>
+        </p>
+        <h3 class="subheading">Earlier games</h3>
+        <div id="where-wild" class="where-wild"></div>
+      </section>
+
+      <section class="section" aria-labelledby="breeding-heading">
+        <h2 id="breeding-heading">Breeding &amp; training</h2>
+        <dl id="breeding" class="breeding"></dl>
+      </section>
+
+      <section class="section" aria-labelledby="gallery-heading">
+        <div class="section-head">
+          <h2 id="gallery-heading">Sprites across the games</h2>
+          <div class="gallery-controls">
+            <div class="segmented" role="group" aria-label="Sprite side">
+              <button type="button" class="chip-btn" data-side="front" aria-pressed="true">Front</button>
+              <button type="button" class="chip-btn" data-side="back" aria-pressed="false">Back</button>
             </div>
+            <button type="button" id="gallery-shiny" class="chip-btn" aria-pressed="false">✨ Shiny</button>
+            <button type="button" id="gallery-animated" class="chip-btn" aria-pressed="false">▶ Animated</button>
+          </div>
         </div>
-        <div id="error" class="mt-4 alert alert-danger" style="display:none;">
-            <p>Pokémon not found.</p>
-        </div>
-    </div>
-    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.6/dist/umd/popper.min.js"></script>
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
-    <script src="{{ url_for('static', filename='scripts.js') }}"></script>
-</body>
-</html>
+        <div id="gallery" class="gallery"></div>
+      </section>
+    </article>
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='stats.js', v=app_version) }}"></script>
+  <script src="{{ url_for('static', filename='scripts.js', v=app_version) }}"></script>
+{% endblock %}
