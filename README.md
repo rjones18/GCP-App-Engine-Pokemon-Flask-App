@@ -51,7 +51,7 @@ flowchart LR
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python3 main.py                         # http://127.0.0.1:8080 (set PORT to change)
+python3 main.py                         # http://127.0.0.1:5001 (set PORT to change)
 python -m unittest -v test_app          # 23 tests, PokeAPI mocked (no network needed)
 node --test tests/stats.test.js         # stat formula tests
 ```
