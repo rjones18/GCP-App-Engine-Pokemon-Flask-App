@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pokédex</title>
   <meta name="description" content="Search any Pokémon for stats, type weaknesses and evolution chain.">
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css', v=app_version) }}">
+  <script src="{{ url_for('static', filename='theme.js', v=app_version) }}"></script>
 </head>
-<body>
+<body data-version="{{ app_version }}">
   <header class="site-header">
     <a class="brand" href="/"><span class="brand-ball" aria-hidden="true"></span>Pokédex</a>
+    <button id="theme-btn" type="button" class="theme-btn" aria-label="Color theme">🌓 Auto</button>
   </header>
 
   <main class="page">
@@ -96,6 +98,7 @@
           <div class="art-controls">
             <button id="shiny-btn" type="button" class="chip-btn" aria-pressed="false">✨ Shiny</button>
             <button id="cry-btn" type="button" class="chip-btn">🔊 Cry</button>
+            <button id="cry-legacy-btn" type="button" class="chip-btn" title="The original 8-bit cry">📻 Original cry</button>
           </div>
         </figure>
 
@@ -105,7 +108,11 @@
           <p id="genus" class="genus"></p>
           <div id="forms" class="forms" role="group" aria-label="Forms" hidden></div>
           <div id="types" class="types"></div>
-          <p id="flavor" class="flavor"></p>
+          <div class="flavor-box">
+            <label for="flavor-game" class="visually-hidden">Pokédex entry from game</label>
+            <select id="flavor-game" class="flavor-game"></select>
+            <p id="flavor" class="flavor"></p>
+          </div>
 
           <dl class="facts">
             <div><dt>Height</dt><dd id="height"></dd></div>
@@ -161,6 +168,21 @@
         <h2 id="evo-heading">Evolution</h2>
         <div id="evolution" class="evolution"></div>
       </section>
+
+      <section class="section" aria-labelledby="gallery-heading">
+        <div class="section-head">
+          <h2 id="gallery-heading">Sprites across the games</h2>
+          <div class="gallery-controls">
+            <div class="segmented" role="group" aria-label="Sprite side">
+              <button type="button" class="chip-btn" data-side="front" aria-pressed="true">Front</button>
+              <button type="button" class="chip-btn" data-side="back" aria-pressed="false">Back</button>
+            </div>
+            <button type="button" id="gallery-shiny" class="chip-btn" aria-pressed="false">✨ Shiny</button>
+            <button type="button" id="gallery-animated" class="chip-btn" aria-pressed="false">▶ Animated</button>
+          </div>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </section>
     </article>
   </main>
 
@@ -168,7 +190,7 @@
     Data from <a href="https://pokeapi.co">PokeAPI</a>. Unofficial fan project; Pokémon and its names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.
   </footer>
 
-  <script src="{{ url_for('static', filename='stats.js') }}"></script>
-  <script src="{{ url_for('static', filename='scripts.js') }}"></script>
+  <script src="{{ url_for('static', filename='stats.js', v=app_version) }}"></script>
+  <script src="{{ url_for('static', filename='scripts.js', v=app_version) }}"></script>
 </body>
 </html>

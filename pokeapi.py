@@ -289,6 +289,107 @@ def evolution_stages(chain: dict) -> list[list[dict]]:
 
 
 # --------------------------------------------------------------------------- #
+# Sprite gallery and Pokédex entries by game
+# --------------------------------------------------------------------------- #
+
+GENERATIONS = {f"generation-{r}": i for i, r in enumerate(
+    ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"], start=1)}
+
+# (generation key, game key in sprites.versions, label), oldest to newest.
+SPRITE_GAMES = [
+    ("generation-i", "red-blue", "Red / Blue"),
+    ("generation-i", "yellow", "Yellow"),
+    ("generation-ii", "gold", "Gold"),
+    ("generation-ii", "silver", "Silver"),
+    ("generation-ii", "crystal", "Crystal"),
+    ("generation-iii", "ruby-sapphire", "Ruby / Sapphire"),
+    ("generation-iii", "firered-leafgreen", "FireRed / LeafGreen"),
+    ("generation-iii", "emerald", "Emerald"),
+    ("generation-iv", "diamond-pearl", "Diamond / Pearl"),
+    ("generation-iv", "platinum", "Platinum"),
+    ("generation-iv", "heartgold-soulsilver", "HeartGold / SoulSilver"),
+    ("generation-v", "black-white", "Black / White"),
+    ("generation-vi", "x-y", "X / Y"),
+    ("generation-vi", "omega-ruby-alpha-sapphire", "Omega Ruby / Alpha Sapphire"),
+    ("generation-vii", "ultra-sun-ultra-moon", "Ultra Sun / Ultra Moon"),
+    ("generation-vii", "lets-go-pikachu-lets-go-eevee", "Let's Go, Pikachu! / Eevee!"),
+    ("generation-viii", "sword-shield", "Sword / Shield"),
+    ("generation-viii", "brilliant-diamond-shining-pearl", "Brilliant Diamond / Shining Pearl"),
+    ("generation-viii", "legends-arceus", "Legends: Arceus"),
+    ("generation-ix", "scarlet-violet", "Scarlet / Violet"),
+    ("generation-ix", "legends-za", "Legends: Z-A"),
+    ("generation-ix", "champions", "Pokémon Champions"),
+]
+
+SPRITE_KEYS = ("front_default", "back_default", "front_shiny", "back_shiny")
+# Gen I-II default sprites have opaque white backgrounds; PokeAPI also ships transparent copies.
+TRANSPARENT_KEYS = {
+    "front_default": "front_transparent", "back_default": "back_transparent",
+    "front_shiny": "front_shiny_transparent", "back_shiny": "back_shiny_transparent",
+}
+
+VERSION_NAMES = {
+    "firered": "FireRed", "leafgreen": "LeafGreen", "heartgold": "HeartGold", "soulsilver": "SoulSilver",
+    "omega-ruby": "Omega Ruby", "alpha-sapphire": "Alpha Sapphire", "black-2": "Black 2", "white-2": "White 2",
+    "ultra-sun": "Ultra Sun", "ultra-moon": "Ultra Moon", "lets-go-pikachu": "Let's Go, Pikachu!",
+    "lets-go-eevee": "Let's Go, Eevee!", "brilliant-diamond": "Brilliant Diamond", "shining-pearl": "Shining Pearl",
+    "legends-arceus": "Legends: Arceus", "legends-za": "Legends: Z-A", "xd": "XD",
+    "the-teal-mask-scarlet": "Scarlet (The Teal Mask)", "the-teal-mask-violet": "Violet (The Teal Mask)",
+    "the-indigo-disk-scarlet": "Scarlet (The Indigo Disk)", "the-indigo-disk-violet": "Violet (The Indigo Disk)",
+}
+
+
+def version_name(slug: str) -> str:
+    return VERSION_NAMES.get(slug, display_name(slug))
+
+
+def sprite_gallery(sprites: dict, first_generation: int) -> list[dict]:
+    """One tile per game, oldest first, limited to games from the Pokémon's own generation onward.
+
+    PokeAPI also carries fan-made "Gen 5 style" sprites for newer Pokémon; filtering by
+    generation keeps the gallery to games the Pokémon actually appeared in.
+    """
+    tiles = []
+    versions = sprites.get("versions") or {}
+    for gen_key, game_key, label in SPRITE_GAMES:
+        if GENERATIONS[gen_key] < first_generation:
+            continue
+        game = (versions.get(gen_key) or {}).get(game_key) or {}
+        still = {k: game.get(TRANSPARENT_KEYS[k]) or game.get(k) for k in SPRITE_KEYS}
+        if not any(still.values()):
+            continue
+        animated = {k: (game.get("animated") or {}).get(k) for k in SPRITE_KEYS}
+        tiles.append({
+            "game": label,
+            "generation": GENERATIONS[gen_key],
+            "sprites": still,
+            "animated": animated if any(animated.values()) else None,
+        })
+    home = (sprites.get("other") or {}).get("home") or {}
+    if home.get("front_default"):
+        tiles.append({
+            "game": "Pokémon HOME (3D)",
+            "generation": None,
+            "sprites": {"front_default": home.get("front_default"), "back_default": None,
+                        "front_shiny": home.get("front_shiny"), "back_shiny": None},
+            "animated": None,
+        })
+    return tiles
+
+
+def flavor_texts(species: dict) -> list[dict]:
+    """English Pokédex entries, newest game first, with games that share identical text grouped."""
+    grouped: dict[str, list[str]] = {}
+    for e in species.get("flavor_text_entries", []):
+        if e["language"]["name"] != "en":
+            continue
+        text = " ".join(e["flavor_text"].split())
+        grouped.setdefault(text, []).append(version_name(e["version"]["name"]))
+    entries = [{"games": games, "text": text} for text, games in grouped.items()]
+    return list(reversed(entries))
+
+
+# --------------------------------------------------------------------------- #
 # Card
 # --------------------------------------------------------------------------- #
 
@@ -326,6 +427,7 @@ def get_card(query: str) -> dict:
         ] if len(varieties) > 1 else [],
         "genus": _english(species.get("genera", []), "genus"),
         "flavor_text": " ".join(flavor.split()),
+        "flavor_texts": flavor_texts(species),
         "generation": species["generation"]["name"].replace("generation-", "").upper(),
         "legendary": species.get("is_legendary", False),
         "mythical": species.get("is_mythical", False),
@@ -343,6 +445,8 @@ def get_card(query: str) -> dict:
         "artwork": artwork.get("front_default") or pokemon["sprites"].get("front_default"),
         "artwork_shiny": artwork.get("front_shiny") or pokemon["sprites"].get("front_shiny"),
         "cry": (pokemon.get("cries") or {}).get("latest"),
+        "cry_legacy": (pokemon.get("cries") or {}).get("legacy"),
+        "sprite_gallery": sprite_gallery(pokemon["sprites"], GENERATIONS.get(species["generation"]["name"], 1)),
         "matchups": defensive_matchups(types),
         "evolution": evolution_stages(chain) if chain else [],
     }

@@ -32,7 +32,8 @@ FIXTURES = {
         "id": 6, "name": "charizard",
         "names": [{"name": "Charizard", "language": EN}],
         "genera": [{"genus": "Flame Pokémon", "language": EN}],
-        "flavor_text_entries": [{"flavor_text": "Spits fire that\nis hot enough\fto melt boulders.", "language": EN}],
+        "flavor_text_entries": [{"flavor_text": "Spits fire that\nis hot enough\fto melt boulders.", "language": EN,
+                                 "version": {"name": "red"}}],
         "generation": {"name": "generation-i"},
         "is_legendary": False, "is_mythical": False,
         "evolution_chain": {"url": f"{API}/evolution-chain/2/"},
@@ -195,6 +196,46 @@ class FormLabelTest(unittest.TestCase):
         self.assertEqual(pokeapi.species_of("mr-mime-galar", index)["id"], 122)
 
 
+class GalleryTest(unittest.TestCase):
+    SPRITES = {
+        "versions": {
+            "generation-i": {"red-blue": {"front_default": "rb.png", "front_transparent": "rb-t.png",
+                                          "back_default": "rb-back.png"}},
+            "generation-v": {"black-white": {
+                "front_default": "bw.png", "front_shiny": "bw-s.png",
+                "animated": {"front_default": "bw.gif", "front_shiny": "bw-s.gif"},
+            }},
+            "generation-ix": {"scarlet-violet": {"front_default": "sv.png"}, "legends-za": {"front_default": None}},
+        },
+        "other": {"home": {"front_default": "home.png", "front_shiny": "home-s.png"}},
+    }
+
+    def test_oldest_first_with_home_last(self):
+        tiles = pokeapi.sprite_gallery(self.SPRITES, first_generation=1)
+        self.assertEqual([t["game"] for t in tiles], ["Red / Blue", "Black / White", "Scarlet / Violet", "Pokémon HOME (3D)"])
+        self.assertIsNone(tiles[0]["animated"])
+        self.assertEqual(tiles[0]["sprites"]["front_default"], "rb-t.png")  # transparent copy preferred
+        self.assertEqual(tiles[0]["sprites"]["back_default"], "rb-back.png")  # falls back when no copy
+        self.assertEqual(tiles[1]["animated"]["front_default"], "bw.gif")
+
+    def test_skips_games_before_the_pokemons_generation(self):
+        # e.g. a Gen 9 Pokémon with fan-made Black/White-style sprites
+        tiles = pokeapi.sprite_gallery(self.SPRITES, first_generation=9)
+        self.assertEqual([t["game"] for t in tiles], ["Scarlet / Violet", "Pokémon HOME (3D)"])
+
+    def test_flavor_texts_grouped_newest_first(self):
+        species = {"flavor_text_entries": [
+            {"flavor_text": "Old\ntext.", "language": EN, "version": {"name": "red"}},
+            {"flavor_text": "Old text.", "language": EN, "version": {"name": "blue"}},
+            {"flavor_text": "Ignore me.", "language": {"name": "ja"}, "version": {"name": "red"}},
+            {"flavor_text": "New text.", "language": EN, "version": {"name": "lets-go-pikachu"}},
+        ]}
+        self.assertEqual(pokeapi.flavor_texts(species), [
+            {"games": ["Let's Go, Pikachu!"], "text": "New text."},
+            {"games": ["Red", "Blue"], "text": "Old text."},
+        ])
+
+
 class MatchupTest(PokeapiTestCase):
     def test_dual_type_multipliers(self):
         m = pokeapi.defensive_matchups(["fire", "flying"])
@@ -234,6 +275,9 @@ class CardTest(PokeapiTestCase):
         self.assertEqual(card["abilities"], [{"name": "Blaze", "hidden": False}, {"name": "Solar Power", "hidden": True}])
         self.assertEqual(card["flavor_text"], "Spits fire that is hot enough to melt boulders.")
         self.assertEqual(card["generation"], "I")
+        self.assertEqual(card["flavor_texts"][0]["text"], "Spits fire that is hot enough to melt boulders.")
+        self.assertIn("cry_legacy", card)
+        self.assertEqual(card["sprite_gallery"], [])  # fixture has no per-game sprites
         self.assertEqual((card["artwork"], card["artwork_shiny"], card["cry"]), ("art.png", "art-shiny.png", "6.ogg"))
         self.assertEqual([[m["name"] for m in s] for s in card["evolution"]],
                          [["charmander"], ["charmeleon"], ["charizard"]])
@@ -282,6 +326,11 @@ class RouteTest(PokeapiTestCase):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn(b'id="search-input"', resp.data)
+
+    def test_assets_are_versioned(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertRegex(html, r'/static/scripts\.js\?v=[\w-]+')
+        self.assertRegex(html, r'<body data-version="[\w-]+">')
 
     def test_index_has_instructions(self):
         html = self.client.get("/").get_data(as_text=True)

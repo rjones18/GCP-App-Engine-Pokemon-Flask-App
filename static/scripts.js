@@ -7,6 +7,7 @@ const list = $("suggestions");
 const statusEl = $("status");
 const card = $("card");
 const intro = $("intro");
+const VERSION = document.body.dataset.version || "";
 
 const STAT_LABELS = {
   "hp": "HP", "attack": "Attack", "defense": "Defense",
@@ -53,13 +54,14 @@ function renderCard(p) {
   $("shiny-btn").setAttribute("aria-pressed", "false");
   $("shiny-btn").disabled = !p.artwork_shiny;
   $("cry-btn").disabled = !p.cry;
+  $("cry-legacy-btn").hidden = !p.cry_legacy;
 
   $("artwork").src = p.artwork || "";
   $("artwork").alt = `${p.display} official artwork`;
   $("number").textContent = `#${String(p.id).padStart(4, "0")}`;
   $("name").textContent = p.display;
   $("genus").textContent = [p.genus, p.legendary && "Legendary", p.mythical && "Mythical"].filter(Boolean).join(" · ");
-  $("flavor").textContent = p.flavor_text;
+  renderFlavor(p);
   $("height").textContent = `${p.height_m.toFixed(1)} m (${feetInches(p.height_m)})`;
   $("weight").textContent = `${p.weight_kg.toFixed(1)} kg (${(p.weight_kg * 2.20462).toFixed(1)} lbs)`;
   $("generation").textContent = p.generation;
@@ -67,6 +69,7 @@ function renderCard(p) {
   const types = $("types");
   types.replaceChildren(...p.types.map(typeBadge));
   card.dataset.type = p.types[0];
+  card.dataset.type2 = p.types[1] || p.types[0];
 
   const abilities = $("abilities");
   abilities.replaceChildren(...p.abilities.map((a) => {
@@ -76,6 +79,7 @@ function renderCard(p) {
   }));
 
   renderForms(p);
+  renderGallery();
   renderStats();
   renderMatchups(p.matchups);
   renderEvolution(p.evolution, p.name);
@@ -340,7 +344,7 @@ async function load(query, { push = true } = {}) {
   closeSuggestions();
   setStatus("Loading…");
   try {
-    const resp = await fetch(`/api/pokemon/${encodeURIComponent(query)}`);
+    const resp = await fetch(`/api/pokemon/${encodeURIComponent(query)}?v=${VERSION}`);
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       let msg = data.error || "Something went wrong.";
@@ -381,7 +385,7 @@ async function fetchSuggestions(q) {
   if (searchController) searchController.abort();
   searchController = new AbortController();
   try {
-    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: searchController.signal });
+    const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&v=${VERSION}`, { signal: searchController.signal });
     const { results = [] } = await resp.json();
     if (!results.length) return closeSuggestions();
     list.replaceChildren(...results.map((r, i) => {
@@ -434,9 +438,97 @@ $("shiny-btn").addEventListener("click", () => {
   $("artwork").src = shiny ? current.artwork_shiny : current.artwork;
 });
 
-$("cry-btn").addEventListener("click", () => {
-  if (current && current.cry) new Audio(current.cry).play().catch(() => setStatus("Couldn't play the cry.", true));
+function playCry(url) {
+  if (url) new Audio(url).play().catch(() => setStatus("Couldn't play the cry.", true));
+}
+$("cry-btn").addEventListener("click", () => current && playCry(current.cry));
+$("cry-legacy-btn").addEventListener("click", () => current && playCry(current.cry_legacy));
+
+// --------------------------------------------------------- Pokédex entries ---
+
+function renderFlavor(p) {
+  const select = $("flavor-game");
+  const entries = p.flavor_texts && p.flavor_texts.length ? p.flavor_texts : [{ games: [], text: p.flavor_text }];
+  select.replaceChildren(...entries.map((e, i) => {
+    const opt = el("option", "", e.games.length ? e.games.join(" / ") : "Pokédex entry");
+    opt.value = i;
+    return opt;
+  }));
+  select.hidden = entries.length < 2;
+  select.onchange = () => { $("flavor").textContent = entries[select.value].text; };
+  $("flavor").textContent = entries[0].text;
+}
+
+// ---------------------------------------------------------- sprite gallery ---
+
+const gallery = { side: "front", shiny: false, animated: false };
+
+function renderGallery() {
+  if (!current) return;
+  const tiles = current.sprite_gallery || [];
+  const hasAnimated = tiles.some((t) => t.animated);
+  $("gallery-animated").disabled = !hasAnimated;
+  const key = `${gallery.side}_${gallery.shiny ? "shiny" : "default"}`;
+
+  const nodes = tiles.map((t) => {
+    const tile = el("figure", "sprite-tile");
+    const frame = el("div", "sprite-frame");
+    const src = (gallery.animated && t.animated && t.animated[key]) || t.sprites[key];
+    if (src) {
+      const img = el("img");
+      img.src = src;
+      img.alt = `${current.display} ${gallery.side}${gallery.shiny ? " shiny" : ""} sprite from ${t.game}`;
+      img.loading = "lazy";
+      if (t.generation) img.classList.add("pixel");
+      frame.append(img);
+    } else {
+      const reason = gallery.shiny && t.generation === 1 ? "No shinies in Gen I"
+        : gallery.side === "back" && !t.generation ? "No back view" : "Not available";
+      frame.append(el("span", "sprite-missing muted", reason));
+    }
+    const caption = el("figcaption", "", t.game);
+    if (t.generation) caption.append(el("small", "muted", ` · Gen ${t.generation}`));
+    tile.append(frame, caption);
+    return tile;
+  });
+  $("gallery").replaceChildren(...(nodes.length ? nodes : [el("p", "muted", "No game sprites for this form.")]));
+}
+
+document.querySelectorAll("[data-side]").forEach((b) => b.addEventListener("click", () => {
+  gallery.side = b.dataset.side;
+  document.querySelectorAll("[data-side]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  renderGallery();
+}));
+$("gallery-shiny").addEventListener("click", (e) => {
+  gallery.shiny = !gallery.shiny;
+  e.currentTarget.setAttribute("aria-pressed", String(gallery.shiny));
+  renderGallery();
 });
+$("gallery-animated").addEventListener("click", (e) => {
+  gallery.animated = !gallery.animated;
+  e.currentTarget.setAttribute("aria-pressed", String(gallery.animated));
+  renderGallery();
+});
+
+// ------------------------------------------------------------- color theme ---
+
+const THEMES = [["auto", "🌓 Auto"], ["light", "☀️ Light"], ["dark", "🌙 Dark"]];
+
+function applyTheme(theme) {
+  if (theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  const [, label] = THEMES.find(([t]) => t === theme);
+  $("theme-btn").textContent = label;
+  $("theme-btn").setAttribute("aria-label", `Color theme: ${theme}. Click to change.`);
+}
+
+$("theme-btn").addEventListener("click", () => {
+  const now = document.documentElement.dataset.theme || "auto";
+  const next = THEMES[(THEMES.findIndex(([t]) => t === now) + 1) % THEMES.length][0];
+  try { localStorage.setItem("theme", next); } catch (e) { /* storage blocked: applies for this visit only */ }
+  applyTheme(next);
+});
+applyTheme(document.documentElement.dataset.theme || "auto");
 
 function showHome() {
   current = null;

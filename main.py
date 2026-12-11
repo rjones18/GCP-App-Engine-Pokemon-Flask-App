@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import time
 
 from flask import Flask, jsonify, render_template, request
 
@@ -8,6 +9,15 @@ import pokeapi
 
 app = Flask(__name__)
 logging.basicConfig(level=logging.INFO)
+
+# Appended to static and API URLs so browsers fetch fresh files after each deploy
+# while still caching aggressively within one.
+APP_VERSION = os.environ.get("GAE_VERSION") or f"dev-{int(time.time())}"
+
+
+@app.context_processor
+def inject_version():
+    return {"app_version": APP_VERSION}
 
 # Allowed characters after normalization; anything else never reaches PokeAPI.
 VALID_QUERY = re.compile(r"^[a-z0-9-]{1,40}$")

@@ -14,14 +14,24 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #121418;
     --surface: #1b1e24;
     --text: #eceff3;
     --muted: #9aa3af;
     --border: #2c313a;
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #121418;
+  --surface: #1b1e24;
+  --text: #eceff3;
+  --muted: #9aa3af;
+  --border: #2c313a;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -47,7 +57,15 @@ h1, h2 { margin: 0; line-height: 1.2; }
 
 /* Header & footer ----------------------------------------------------- */
 
-.site-header { background: var(--accent); color: var(--accent-text); padding: 0.9rem 1rem; }
+.site-header {
+  background: var(--accent); color: var(--accent-text); padding: 0.9rem 1rem;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.theme-btn {
+  border: 1px solid rgba(255, 255, 255, 0.5); background: rgba(255, 255, 255, 0.12); color: inherit;
+  padding: 0.3rem 0.8rem; border-radius: 999px; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.theme-btn:hover { background: rgba(255, 255, 255, 0.22); }
 .brand {
   display: inline-flex; align-items: center; gap: 0.6rem;
   font-weight: 700; font-size: 1.25rem; text-decoration: none;
@@ -135,13 +153,18 @@ h1, h2 { margin: 0; line-height: 1.2; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow); padding: 1.5rem; border-top: 6px solid var(--type-color, var(--accent));
 }
-.card-top { display: grid; grid-template-columns: minmax(0, 320px) 1fr; gap: 2rem; align-items: start; }
-.art { margin: 0; text-align: center; }
+.card-top { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.art {
+  margin: 0; text-align: center; padding: 0.75rem; border-radius: var(--radius);
+  background:
+    radial-gradient(circle at 35% 38%, color-mix(in srgb, var(--type-color, transparent) 34%, transparent), transparent 62%),
+    radial-gradient(circle at 68% 66%, color-mix(in srgb, var(--type-color-2, var(--type-color, transparent)) 30%, transparent), transparent 60%);
+}
 .art img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; animation: pop 0.35s ease-out; }
-.art-controls { display: flex; justify-content: center; gap: 0.5rem; margin-top: 0.5rem; }
+.art-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.5rem; }
 .chip-btn {
   border: 1px solid var(--border); background: var(--bg); color: var(--text);
-  padding: 0.35rem 0.8rem; border-radius: 999px; cursor: pointer; font-size: 0.9rem;
+  padding: 0.35rem 0.8rem; border-radius: 999px; cursor: pointer; font-size: 0.9rem; white-space: nowrap;
 }
 .chip-btn[aria-pressed="true"] { background: #fff3c4; border-color: #e8b23a; color: #1c1f24; }
 .chip-btn:disabled { opacity: 0.45; cursor: default; }
@@ -149,7 +172,10 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .number { margin: 0; color: var(--muted); font-weight: 600; }
 .name { font-size: 2.2rem; }
 .genus { margin: 0.2rem 0 0.75rem; color: var(--muted); }
-.flavor { margin: 1rem 0; }
+.flavor-box { margin: 1rem 0; }
+/* Long game lists ("Scarlet (The Indigo Disk) / …") must not widen the card on phones. */
+.flavor-game { width: 100%; max-width: 26rem; margin-bottom: 0.4rem; text-overflow: ellipsis; }
+.flavor { margin: 0; }
 
 .forms { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.75rem; }
 .form-btn {
@@ -248,6 +274,22 @@ input[type="number"], select {
 .stat-fill.high { background: var(--high); }
 .stat-total { border-top: 1px solid var(--border); padding-top: 0.4rem; margin-top: 0.2rem; }
 
+/* Sprite gallery ------------------------------------------------------ */
+
+.gallery-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.segmented { display: inline-flex; gap: 0.25rem; }
+.gallery-controls .chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.75rem; }
+.sprite-tile { margin: 0; text-align: center; }
+.sprite-frame {
+  height: 120px; display: grid; place-items: center;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.sprite-frame img { max-width: 110px; max-height: 110px; }
+.sprite-frame img.pixel { width: 96px; height: 96px; object-fit: contain; image-rendering: pixelated; }
+.sprite-missing { font-size: 0.75rem; padding: 0 0.5rem; }
+.sprite-tile figcaption { font-size: 0.78rem; font-weight: 600; margin-top: 0.35rem; line-height: 1.3; }
+
 /* Matchups ------------------------------------------------------------ */
 
 .matchups { display: grid; gap: 0.6rem; }
@@ -282,7 +324,7 @@ input[type="number"], select {
   .intro-art .art-back { width: 160px; }
   .intro-art .art-side { width: 120px; top: 25px; }
   .intro-art .art-front { width: 125px; left: 32%; }
-  .card-top { grid-template-columns: 1fr; gap: 1rem; }
+  .card-top { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .art { max-width: 260px; margin: 0 auto; }
   .name { font-size: 1.8rem; }
   .matchup { grid-template-columns: 1fr; gap: 0.3rem; }
@@ -311,3 +353,22 @@ input[type="number"], select {
 .card[data-type="rock"]     { --type-color: #a89566; } .card[data-type="ghost"]    { --type-color: #5f68b0; }
 .card[data-type="dragon"]   { --type-color: #2d6bc4; } .card[data-type="dark"]     { --type-color: #5a5366; }
 .card[data-type="steel"]    { --type-color: #5a8ea2; } .card[data-type="fairy"]    { --type-color: #e07ad8; }
+
+.card[data-type2="normal"] { --type-color-2: #9099a1; }
+.card[data-type2="fire"] { --type-color-2: #e8703a; }
+.card[data-type2="water"] { --type-color-2: #3d8fd6; }
+.card[data-type2="electric"] { --type-color-2: #d4a810; }
+.card[data-type2="grass"] { --type-color-2: #4fa04a; }
+.card[data-type2="ice"] { --type-color-2: #49b8b0; }
+.card[data-type2="fighting"] { --type-color-2: #c4364f; }
+.card[data-type2="poison"] { --type-color-2: #a453c4; }
+.card[data-type2="ground"] { --type-color-2: #c27a43; }
+.card[data-type2="flying"] { --type-color-2: #7f97d6; }
+.card[data-type2="psychic"] { --type-color-2: #e0587a; }
+.card[data-type2="bug"] { --type-color-2: #86a32b; }
+.card[data-type2="rock"] { --type-color-2: #a89566; }
+.card[data-type2="ghost"] { --type-color-2: #5f68b0; }
+.card[data-type2="dragon"] { --type-color-2: #2d6bc4; }
+.card[data-type2="dark"] { --type-color-2: #5a5366; }
+.card[data-type2="steel"] { --type-color-2: #5a8ea2; }
+.card[data-type2="fairy"] { --type-color-2: #e07ad8; }
