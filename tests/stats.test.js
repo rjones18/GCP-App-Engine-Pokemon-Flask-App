@@ -27,6 +27,18 @@ test("stat ranges use hindering and boosting natures", () => {
   assert.deepEqual(S.statRange("hp", 108, 50), { min: 168, max: 215 });
 });
 
+test("training scenarios at Lv. 50 and 100 (Garchomp Attack, base 130)", () => {
+  const at = (level) => S.SCENARIOS.map((sc) => S.potential("attack", 130, level, sc));
+  // min, perfect IVs untrained, max hindering, max neutral, max beneficial
+  assert.deepEqual(at(100), [238, 296, 323, 359, 394]);
+  assert.deepEqual(at(50), [121, 150, 163, 182, 200]);
+});
+
+test("nature never changes HP", () => {
+  const hp = S.SCENARIOS.slice(2).map((sc) => S.potential("hp", 108, 100, sc));
+  assert.deepEqual(hp, [420, 420, 420]);
+});
+
 test("Shedinja always has 1 HP", () => {
   assert.equal(S.calcStat("hp", 1, { level: 100, iv: 31, ev: 252, alwaysOneHp: true }), 1);
   assert.deepEqual(S.statRange("hp", 1, 50, true), { min: 1, max: 1 });

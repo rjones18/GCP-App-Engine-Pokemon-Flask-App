@@ -129,8 +129,6 @@ h1, h2 { margin: 0; line-height: 1.2; }
 
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem; }
 .section-head h2 { margin-bottom: 0; }
-.level-control { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: var(--muted); }
-.level-control input { width: 4.2rem; }
 .chip-btn[aria-pressed="true"][data-level] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 
 input[type="number"], select {
@@ -143,23 +141,48 @@ input[type="number"], select {
 .note { font-size: 0.8rem; margin: 0.75rem 0 0; }
 
 .stats { display: grid; gap: 0.4rem; }
-.stat {
-  display: grid; grid-template-columns: 6.5rem 3.5rem 1fr 5.5rem 3.5rem;
-  align-items: center; gap: 0.75rem;
-}
-.stat-head { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.stat-head span:nth-child(n+2) { text-align: right; }
+.stat { display: grid; grid-template-columns: 5.5rem 3.5rem 1fr; align-items: center; gap: 0.75rem; }
 .stat-name { color: var(--muted); font-size: 0.9rem; }
-.stat-value, .stat-yours { font-weight: 700; text-align: right; }
-.stat-range { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.9rem; }
-.stat-value, .stat-yours { font-variant-numeric: tabular-nums; }
+.stat-value { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .top { color: var(--accent); }
+
+/* Stat potential / calculator tables */
+.table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.potential { width: 100%; min-width: 560px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.potential th, .potential td { padding: 0.5rem 0.65rem; border-bottom: 1px solid var(--border); }
+.potential tr:last-child > * { border-bottom: 0; }
+.potential thead th {
+  background: var(--bg); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted); text-align: right;
+}
+.potential td { text-align: right; font-weight: 600; }
+.potential tbody th { text-align: left; font-weight: 600; width: 13rem; }
+.row-title { display: block; font-size: 0.9rem; }
+.row-detail { display: block; font-size: 0.72rem; font-weight: normal; }
+.row-group th {
+  background: var(--bg); text-align: left; font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--muted); width: auto;
+}
+/* Keep row labels visible while the numbers scroll sideways on small screens. */
+.potential tbody th[scope="row"], .potential thead th:first-child {
+  position: sticky; left: 0; z-index: 1; background: var(--surface);
+  box-shadow: 1px 0 0 var(--border);
+}
+.potential thead th:first-child { background: var(--bg); }
+.group-label { position: sticky; left: 0.65rem; }
+.row-base td { font-weight: 800; }
+.row-min td { color: var(--low); }
+.row-max td { color: var(--high); font-weight: 800; }
+.row-yours td { font-weight: 800; font-size: 1.05rem; }
+.row-range td { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
 .nature-up { color: var(--low); font-size: 0.75rem; }
 .nature-down { color: #3d8fd6; font-size: 0.75rem; }
 
 .calc { margin-top: 1rem; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; }
 .calc summary { cursor: pointer; font-weight: 600; }
 .calc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0 0.75rem; font-size: 0.9rem; }
+.calc-top label:not(:first-child) { margin-left: 0.75rem; }
+.calc-top input[type="number"] { width: 4.2rem; }
 .ev-total { margin-left: auto; font-weight: 600; font-size: 0.85rem; }
 .ev-total.over { color: var(--accent); }
 .ev-total.over::after { content: " (over the 510 limit)"; }
@@ -206,8 +229,7 @@ input[type="number"], select {
   .art { max-width: 260px; margin: 0 auto; }
   .name { font-size: 1.8rem; }
   .matchup { grid-template-columns: 1fr; gap: 0.3rem; }
-  .stat { grid-template-columns: 5.5rem 3rem 1fr 3.5rem; gap: 0.5rem; }
-  .stat-bar, .stat-head span:nth-child(3), .stat-total span:nth-child(3) { display: none; }
+  .potential tbody th { width: 9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

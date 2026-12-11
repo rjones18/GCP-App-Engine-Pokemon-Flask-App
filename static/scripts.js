@@ -86,75 +86,126 @@ function renderCard(p) {
 
 const S = window.PokeStats;
 const SHEDINJA_ID = 292;
+const SHORT_LABELS = {
+  "hp": "HP", "attack": "Atk", "defense": "Def",
+  "special-attack": "Sp. Atk", "special-defense": "Sp. Def", "speed": "Speed",
+};
 const calc = { level: 50, nature: "hardy", ivs: {}, evs: {} };
 S.STAT_KEYS.forEach((k) => { calc.ivs[k] = S.MAX_IV; calc.evs[k] = 0; });
 
 function renderStats() {
   if (!current) return;
+  renderBaseStats();
+  renderPotential();
+  renderCalcResult();
+}
+
+function renderBaseStats() {
   const stats = current.stats;
-  const oneHp = current.id === SHEDINJA_ID;
-  const [boosted, hindered] = S.NATURES[calc.nature];
-
-  const base = Object.fromEntries(stats.map((s) => [s.name, s.value]));
-  const yours = Object.fromEntries(stats.map((s) => [s.name, S.calcStat(s.name, s.value, {
-    level: calc.level, iv: calc.ivs[s.name], ev: calc.evs[s.name], nature: calc.nature, alwaysOneHp: oneHp,
-  })]));
-  const topBase = S.strongest(base);
-  // HP uses a different formula (adds level + 10), so it isn't comparable to the other final stats.
-  const { hp: _hp, ...battleStats } = yours;
-  const topYours = S.strongest(battleStats);
-
-  const header = el("div", "stat stat-head");
-  header.setAttribute("role", "row");
-  ["Stat", "Base", "", `Lv. ${calc.level} range`, "Yours"].forEach((h) => {
-    const cell = el("span", "", h);
-    cell.setAttribute("role", "columnheader");
-    header.append(cell);
-  });
+  const top = S.strongest(Object.fromEntries(stats.map((s) => [s.name, s.value])));
 
   const rows = stats.map((s) => {
     const row = el("div", "stat");
-    row.setAttribute("role", "row");
-
-    const name = el("span", "stat-name", STAT_LABELS[s.name] || s.name);
-    if (s.name === boosted) name.append(el("span", "nature-up", " ▲"));
-    if (s.name === hindered) name.append(el("span", "nature-down", " ▼"));
-
-    const baseCell = el("span", "stat-value", s.value);
-    if (topBase.includes(s.name)) { baseCell.classList.add("top"); baseCell.prepend("★ "); }
-
+    const value = el("span", "stat-value", s.value);
+    if (top.includes(s.name)) { value.classList.add("top"); value.prepend("★ "); }
     const bar = el("div", "stat-bar");
     const fill = el("div", "stat-fill");
     fill.style.width = `${Math.min(100, (s.value / 255) * 100)}%`;
     fill.classList.add(s.value >= 100 ? "high" : s.value >= 60 ? "mid" : "low");
     bar.append(fill);
-
-    const range = S.statRange(s.name, s.value, calc.level, oneHp);
-    const rangeCell = el("span", "stat-range", `${range.min}–${range.max}`);
-
-    const yoursCell = el("span", "stat-yours", yours[s.name]);
-    if (topYours.includes(s.name)) yoursCell.classList.add("top");
-
-    [name, baseCell, bar, rangeCell, yoursCell].forEach((c) => c.setAttribute("role", "cell"));
-    row.append(name, baseCell, bar, rangeCell, yoursCell);
+    row.append(el("span", "stat-name", STAT_LABELS[s.name] || s.name), value, bar);
     return row;
   });
-
   const totalRow = el("div", "stat stat-total");
-  totalRow.setAttribute("role", "row");
-  const totalCells = [
-    el("span", "stat-name", "Total"),
-    el("span", "stat-value", stats.reduce((sum, s) => sum + s.value, 0)),
-    el("span"), el("span"),
-    el("span", "stat-yours", Object.values(yours).reduce((a, b) => a + b, 0)),
-  ];
-  totalCells.forEach((c) => c.setAttribute("role", "cell"));
-  totalRow.append(...totalCells);
-
-  $("stats").replaceChildren(header, ...rows, totalRow);
+  totalRow.append(el("span", "stat-name", "Total"), el("span", "stat-value", stats.reduce((sum, s) => sum + s.value, 0)));
+  $("stats").replaceChildren(...rows, totalRow);
 
   const yields = stats.filter((s) => s.ev_yield > 0).map((s) => `+${s.ev_yield} ${STAT_LABELS[s.name] || s.name}`);
   $("ev-yield").textContent = yields.length ? `EV yield (earned for defeating it): ${yields.join(", ")}` : "";
+}
+
+// A row header cell with a title and a small description underneath.
+function rowHeader(title, detail) {
+  const th = el("th");
+  th.scope = "row";
+  th.append(el("span", "row-title", title));
+  if (detail) th.append(el("small", "row-detail muted", detail));
+  return th;
+}
+
+function statHeaderRow(firstLabel) {
+  const tr = el("tr");
+  const corner = el("th", "", firstLabel || "");
+  corner.scope = "col";
+  tr.append(corner, ...current.stats.map((s) => {
+    const th = el("th", "", SHORT_LABELS[s.name] || s.name);
+    th.scope = "col";
+    return th;
+  }));
+  const thead = el("thead");
+  thead.append(tr);
+  return thead;
+}
+
+function renderPotential() {
+  const oneHp = current.id === SHEDINJA_ID;
+  const stats = current.stats;
+  const tbody = el("tbody");
+
+  const baseRow = el("tr", "row-base");
+  const total = stats.reduce((sum, s) => sum + s.value, 0);
+  baseRow.append(rowHeader("Base stats", `Total ${total}`), ...stats.map((s) => el("td", "", s.value)));
+  tbody.append(baseRow);
+
+  [50, 100].forEach((level) => {
+    const group = el("tr", "row-group");
+    const th = el("th");
+    th.append(el("span", "group-label", `Level ${level}`));
+    th.scope = "colgroup";
+    th.colSpan = stats.length + 1;
+    group.append(th);
+    tbody.append(group);
+
+    S.SCENARIOS.forEach((sc) => {
+      const tr = el("tr", `row-${sc.id}`);
+      tr.append(rowHeader(sc.label, sc.detail), ...stats.map((s) =>
+        el("td", "", S.potential(s.name, s.value, level, sc, oneHp))));
+      tbody.append(tr);
+    });
+  });
+
+  $("potential").replaceChildren(statHeaderRow(), tbody);
+}
+
+function renderCalcResult() {
+  const oneHp = current.id === SHEDINJA_ID;
+  const stats = current.stats;
+  const [boosted, hindered] = S.NATURES[calc.nature];
+  const yours = Object.fromEntries(stats.map((s) => [s.name, S.calcStat(s.name, s.value, {
+    level: calc.level, iv: calc.ivs[s.name], ev: calc.evs[s.name], nature: calc.nature, alwaysOneHp: oneHp,
+  })]));
+  // HP uses a different formula (adds level + 10), so it isn't comparable to the other final stats.
+  const { hp: _hp, ...battleStats } = yours;
+  const top = S.strongest(battleStats);
+
+  const yourRow = el("tr", "row-yours");
+  yourRow.append(rowHeader("Your Pokémon", `Lv. ${calc.level}`), ...stats.map((s) => {
+    const td = el("td", "", yours[s.name]);
+    if (top.includes(s.name)) td.classList.add("top");
+    if (s.name === boosted) td.append(el("span", "nature-up", " ▲"));
+    if (s.name === hindered) td.append(el("span", "nature-down", " ▼"));
+    return td;
+  }));
+
+  const rangeRow = el("tr", "row-range");
+  rangeRow.append(rowHeader("Possible range", `Lv. ${calc.level}`), ...stats.map((s) => {
+    const r = S.statRange(s.name, s.value, calc.level, oneHp);
+    return el("td", "", `${r.min}–${r.max}`);
+  }));
+
+  const tbody = el("tbody");
+  tbody.append(yourRow, rangeRow);
+  $("calc-result").replaceChildren(statHeaderRow(), tbody);
 
   const totalEvs = Object.values(calc.evs).reduce((a, b) => a + b, 0);
   $("ev-total").textContent = `EVs used: ${totalEvs} / ${S.MAX_TOTAL_EV}`;

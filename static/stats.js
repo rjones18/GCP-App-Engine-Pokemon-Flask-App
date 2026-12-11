@@ -45,12 +45,27 @@
     return Math.floor(((core + 5) * naturePercent(opts.nature, stat)) / 100);
   }
 
-  // Lowest and highest possible value of a stat at a level:
-  // 0 IV / 0 EV / hindering nature up to 31 IV / 252 EV / boosting nature.
+  // Training scenarios from worst to best. "nature" is relative to each stat:
+  // "hinder" uses a nature that lowers that stat, "boost" one that raises it.
+  const SCENARIOS = [
+    { id: "min", label: "Minimum", detail: "0 IVs · 0 EVs · ▼ nature", iv: 0, ev: 0, nature: "hinder" },
+    { id: "untrained", label: "Perfect IVs, untrained", detail: "31 IVs · 0 EVs · neutral", iv: MAX_IV, ev: 0, nature: "neutral" },
+    { id: "max-hinder", label: "Max, ▼ nature", detail: "31 IVs · 252 EVs · lowers stat", iv: MAX_IV, ev: MAX_EV, nature: "hinder" },
+    { id: "max-neutral", label: "Max, neutral nature", detail: "31 IVs · 252 EVs · neutral", iv: MAX_IV, ev: MAX_EV, nature: "neutral" },
+    { id: "max", label: "Max, ▲ nature", detail: "31 IVs · 252 EVs · raises stat", iv: MAX_IV, ev: MAX_EV, nature: "boost" },
+  ];
+
+  function potential(stat, base, level, scenario, alwaysOneHp) {
+    const nature = scenario.nature === "boost" ? boostingNatureFor(stat)
+      : scenario.nature === "hinder" ? hinderingNatureFor(stat) : "hardy";
+    return calcStat(stat, base, { level, iv: scenario.iv, ev: scenario.ev, nature, alwaysOneHp });
+  }
+
+  // Lowest and highest possible value of a stat at a level.
   function statRange(stat, base, level, alwaysOneHp) {
     return {
-      min: calcStat(stat, base, { level, iv: 0, ev: 0, nature: hinderingNatureFor(stat), alwaysOneHp }),
-      max: calcStat(stat, base, { level, iv: MAX_IV, ev: MAX_EV, nature: boostingNatureFor(stat), alwaysOneHp }),
+      min: potential(stat, base, level, SCENARIOS[0], alwaysOneHp),
+      max: potential(stat, base, level, SCENARIOS[SCENARIOS.length - 1], alwaysOneHp),
     };
   }
 
@@ -69,8 +84,8 @@
   }
 
   const api = {
-    STAT_KEYS, NATURES, MAX_IV, MAX_EV, MAX_TOTAL_EV,
-    naturePercent, calcStat, statRange, boostingNatureFor, hinderingNatureFor, strongest,
+    STAT_KEYS, NATURES, MAX_IV, MAX_EV, MAX_TOTAL_EV, SCENARIOS,
+    naturePercent, calcStat, potential, statRange, boostingNatureFor, hinderingNatureFor, strongest,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PokeStats = api;

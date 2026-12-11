@@ -53,29 +53,33 @@
       </div>
 
       <section class="section" aria-labelledby="stats-heading">
-        <div class="section-head">
-          <h2 id="stats-heading">Stats</h2>
-          <div class="level-control">
+        <h2 id="stats-heading">Base stats</h2>
+        <p id="ev-yield" class="ev-yield"></p>
+        <div id="stats" class="stats"></div>
+      </section>
+
+      <section class="section" aria-labelledby="potential-heading">
+        <h2 id="potential-heading">Stat potential</h2>
+        <p class="note muted">
+          How high or low each stat can go depending on how it's trained: IVs (0–31), EVs (0–252) and nature.
+          ▼/▲ use a nature that lowers or raises <em>that</em> stat. Nature never affects HP.
+        </p>
+        <div class="table-scroll"><table id="potential" class="potential"></table></div>
+      </section>
+
+      <section class="section" aria-label="Stat calculator">
+        <details class="calc">
+          <summary>Stat calculator: enter your Pokémon's level, nature, IVs and EVs</summary>
+          <div class="calc-top">
             <label for="level">Level</label>
             <input id="level" type="number" min="1" max="100" value="50" inputmode="numeric">
             <button type="button" class="chip-btn" data-level="50">50</button>
             <button type="button" class="chip-btn" data-level="100">100</button>
-          </div>
-        </div>
-        <p id="ev-yield" class="ev-yield"></p>
-        <div id="stats" class="stats" role="table" aria-label="Stats"></div>
-        <p class="note muted">
-          <strong>Range</strong> is the lowest possible value (0 IVs, 0 EVs, hindering nature) to the highest
-          (31 IVs, 252 EVs, boosting nature) at this level. <strong>Yours</strong> uses the calculator below.
-          ★ marks the strongest base stat; the highlighted <strong>Yours</strong> value is your strongest battle stat
-          (HP is calculated differently, so it's left out of that comparison).
-        </p>
-
-        <details class="calc">
-          <summary>Stat calculator: enter your Pokémon's IVs, EVs and nature</summary>
-          <div class="calc-top">
             <label for="nature">Nature</label>
             <select id="nature"></select>
+          </div>
+          <div class="table-scroll"><table id="calc-result" class="potential"></table></div>
+          <div class="calc-top">
             <button type="button" id="max-ivs" class="chip-btn">All IVs 31</button>
             <button type="button" id="reset-evs" class="chip-btn">Reset EVs</button>
             <span id="ev-total" class="ev-total" aria-live="polite"></span>
