@@ -1,14 +1,79 @@
-# GCP-App-Engine-Pokemon-Flask-App
-In this project, I developed a Python-based Flask web application that retrieves and displays Pokémon information using the PokeAPI. The application was deployed on Google App Engine, leveraging its powerful infrastructure and scalability features. By integrating the GitHub repository with Google Cloud Source Repositories, I created an efficient Continuous Deployment (CD) pipeline. I also included Snyk for vulnerability monitoring.
+# Pokédex on Google App Engine
 
-To improve code quality and ensure smooth updates, I incorporated Cloud Build into the pipeline, enabling automated unit testing and deployment of code changes to App Engine. This approach minimized manual intervention and reduced the likelihood of introducing potential errors during the deployment process.
+[![CI/CD](https://github.com/rjones18/GCP-App-Engine-Pokemon-Flask-App/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/rjones18/GCP-App-Engine-Pokemon-Flask-App/actions/workflows/ci-cd.yml)
 
-Additionally, I employed a custom domain name obtained from Google Domains, providing the application with a professional and user-friendly web address. This enhancement improved the application's credibility and overall user experience, making it an appealing and reliable resource for Pokémon enthusiasts.
+A fast, mobile-friendly Pokédex built with Flask on **Google App Engine (Python 3.13)**. Search any of the 1,025 Pokémon by name or number to see stats, type weaknesses and the full evolution chain. Deployments are keyless, using **GitHub Actions + Workload Identity Federation**, and every release is smoke-tested before it receives traffic.
 
-Link to Website: https://pythonapp.reggietestgcpdomain.com
+**Live:** https://pythonapp.reggietestgcpdomain.com
 
-## Architecture Breakdown
+## Features
 
-The application is broken down into the architecture below:
+- **Forgiving search:** autocomplete as you type, by name or Pokédex number (`25`, `#025`). Handles punctuation (`Mr. Mime`, `Farfetch'd`, `Nidoran♀`) and suggests a match for typos ("charizrd" → *Did you mean Charizard?*)
+- **Full card:** official artwork with a shiny toggle, the Pokémon's cry, type badges, genus and Pokédex entry, height and weight in metric and imperial, abilities (hidden ones marked), and color-coded base-stat bars
+- **Type matchups:** 4×/2× weaknesses, ½×/¼× resistances and immunities, calculated for dual types
+- **Evolution chain:** includes branching lines (all eight Eevee evolutions) and how each evolution happens (Lv. 36, Water Stone, Trade, high friendship…). Click any stage to open it
+- **Shareable links:** `?p=charizard` opens straight to a Pokémon, and the back button works
+- Dark mode, keyboard-accessible autocomplete, and respects reduced-motion settings
 
-![app](https://github.com/rjones18/Images/blob/main/APP%20Engine%20APP%20(1).png)
+## Architecture
+
+```mermaid
+flowchart LR
+  U[Browser] -->|HTTPS only| AE[App Engine Standard<br/>Python 3.13 · gunicorn<br/>max 2 instances]
+  AE -->|cached, 5s timeout| P[PokeAPI]
+  U -->|artwork + cries| GH[raw.githubusercontent.com]
+  subgraph CI/CD [GitHub Actions]
+    T[unit tests + pip-audit] --> D[deploy --no-promote]
+    D --> S[smoke test new version] --> M[shift 100% traffic] --> C[prune old versions]
+  end
+  D -. OIDC via Workload Identity Federation .-> AE
+```
+
+**Requests are resolved through the species endpoint**, so forms whose default name differs (Deoxys → `deoxys-normal`, Giratina → `giratina-altered`) still work. PokeAPI responses are cached in process, as PokeAPI's fair-use policy asks, and API responses carry `Cache-Control` headers.
+
+## Security
+
+| Control | Implementation |
+|---|---|
+| No long-lived credentials | GitHub OIDC → Workload Identity Federation, restricted to this repo's `main` branch. There are no service-account keys anywhere |
+| Least-privilege deployer | A dedicated service account with only the App Engine deploy/traffic, Cloud Build and staging-bucket roles |
+| Safe releases | New versions deploy with **no traffic**, get smoke-tested, and are only then promoted. A bad build never goes live |
+| Strict Content Security Policy | `script-src 'self'`, no inline scripts or styles, no third-party CDNs. Images and audio load only from PokeAPI's asset host. Also `frame-ancestors 'none'`, HSTS and `nosniff` |
+| Input validation | Queries are normalized and must match `^[a-z0-9-]{1,40}$` before anything is sent upstream. The DOM is only written through `textContent`, never `innerHTML` |
+| Supply chain | Dependencies pinned and scanned with `pip-audit` on every PR. GitHub Actions pinned to commit SHAs |
+| Cost guardrail | `max_instances: 2` caps spend under abuse. HTTPS enforced with `secure: always` |
+
+## Run locally
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+flask --app main run --debug            # http://127.0.0.1:5000
+python -m unittest -v test_app          # 23 tests, PokeAPI mocked (no network needed)
+```
+
+## Deployment setup (one time)
+
+The `deploy` job runs on pushes to `main` once these repository **variables** are set (Settings → Secrets and variables → Actions → Variables):
+
+| Variable | Example |
+|---|---|
+| `GCP_PROJECT_ID` | `alert-flames-286515` |
+| `GCP_WIF_PROVIDER` | `projects/123456789/locations/global/workloadIdentityPools/github/providers/pokedex` |
+| `GCP_DEPLOY_SA` | `gha-pokedex-deployer@alert-flames-286515.iam.gserviceaccount.com` |
+| `SITE_URL` | `https://pythonapp.reggietestgcpdomain.com` |
+
+The Workload Identity pool's provider only trusts tokens where `assertion.repository == 'rjones18/GCP-App-Engine-Pokemon-Flask-App'` and `assertion.ref == 'refs/heads/main'`, so forks and other branches can't deploy.
+
+## Project history
+
+The first version (2023) was a single-endpoint Flask app on the Python 3.9 runtime, deployed through Cloud Source Repositories and Cloud Build. In 2026 it was rebuilt:
+
+- **Runtime:** Python 3.9 → 3.13. Cloud Source Repos and Cloud Build → GitHub Actions with WIF and blue/green-style promotion
+- **App:** autocomplete, type matchups, evolution chains, shiny sprites and cries, correct units
+- **Reliability and security:** caching, timeouts, upstream error handling, CSP and security headers, input validation
+- **Tests:** two tests against the live API → 23 offline, deterministic tests
+
+---
+
+Data from [PokeAPI](https://pokeapi.co). Unofficial fan project; Pokémon and its names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.

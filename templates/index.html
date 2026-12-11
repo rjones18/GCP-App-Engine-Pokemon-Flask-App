@@ -1,45 +1,78 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title>Pokémon Info</title>
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pokédex</title>
+  <meta name="description" content="Search any Pokémon for stats, type weaknesses and evolution chain.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 <body>
-    <!-- Add a navbar -->
-    <nav class="navbar navbar-dark bg-dark">
-        <a class="navbar-brand" href="/">👾 Pokémon Pokedex</a>
-    </nav>
-<!-- Update the HTML content with Bootstrap classes -->
-    <div class="container">
-        <h1 class="mb-4">Pokémon Pokedex</h1>
-        <img src="static/pokedex.jpg" alt="">
-        <form id="pokemon-form" class="form-inline">
-            <label class="mr-2" for="pokemon-name">Enter Pokémon Name:</label>
-            <input type="text" class="form-control mr-2" id="pokemon-name" name="pokemon-name" required>
-            <button type="submit" class="btn btn-primary">Search</button>
-        </form>
-        <div id="pokemon-info" class="mt-4" style="display:none;">            
-            <img id="sprite" src="" alt="Pokemon sprite" class="img-fluid mb-3">
-            <h2 id="name"></h2>
-            <p>Weight: <span id="weight"></span></p>
-            <p>Height: <span id="height"></span></p>
-            <p>Types: <span id="types"></span></p>
-            <p>Abilities: <span id="abilities"></span></p>
-            <div id="stats">  <!-- Add this div for stats -->
-                <h3>Stats:</h3>
-                <ul id="stats-list" class="list-unstyled"></ul>
-            </div>
+  <header class="site-header">
+    <a class="brand" href="/"><span class="brand-ball" aria-hidden="true"></span>Pokédex</a>
+  </header>
+
+  <main class="page">
+    <form id="search-form" class="search" role="search" autocomplete="off">
+      <label for="search-input" class="visually-hidden">Pokémon name or number</label>
+      <div class="combo">
+        <input id="search-input" type="text" placeholder="Search by name or number, e.g. Charizard or 25"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
+               maxlength="40" required>
+        <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+      </div>
+      <button type="submit" class="btn">Search</button>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <article id="card" class="card" hidden>
+      <div class="card-top">
+        <figure class="art">
+          <img id="artwork" alt="" width="320" height="320">
+          <div class="art-controls">
+            <button id="shiny-btn" type="button" class="chip-btn" aria-pressed="false">✨ Shiny</button>
+            <button id="cry-btn" type="button" class="chip-btn">🔊 Cry</button>
+          </div>
+        </figure>
+
+        <div class="identity">
+          <p id="number" class="number"></p>
+          <h1 id="name" class="name"></h1>
+          <p id="genus" class="genus"></p>
+          <div id="types" class="types"></div>
+          <p id="flavor" class="flavor"></p>
+
+          <dl class="facts">
+            <div><dt>Height</dt><dd id="height"></dd></div>
+            <div><dt>Weight</dt><dd id="weight"></dd></div>
+            <div><dt>Generation</dt><dd id="generation"></dd></div>
+            <div><dt>Abilities</dt><dd id="abilities"></dd></div>
+          </dl>
         </div>
-        <div id="error" class="mt-4 alert alert-danger" style="display:none;">
-            <p>Pokémon not found.</p>
-        </div>
-    </div>
-    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.6/dist/umd/popper.min.js"></script>
-    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
-    <script src="{{ url_for('static', filename='scripts.js') }}"></script>
+      </div>
+
+      <section class="section" aria-labelledby="stats-heading">
+        <h2 id="stats-heading">Base stats</h2>
+        <div id="stats" class="stats"></div>
+      </section>
+
+      <section class="section" aria-labelledby="matchups-heading">
+        <h2 id="matchups-heading">Type matchups <span class="muted">(damage taken)</span></h2>
+        <div id="matchups" class="matchups"></div>
+      </section>
+
+      <section class="section" aria-labelledby="evo-heading">
+        <h2 id="evo-heading">Evolution</h2>
+        <div id="evolution" class="evolution"></div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    Data from <a href="https://pokeapi.co">PokeAPI</a>. Unofficial fan project; Pokémon and its names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc.
+  </footer>
+
+  <script src="{{ url_for('static', filename='scripts.js') }}"></script>
 </body>
 </html>

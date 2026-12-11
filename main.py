@@ -1,34 +1,76 @@
-import json
-import requests
-from flask import Flask, jsonify, render_template
+import logging
+import re
+
+from flask import Flask, jsonify, render_template, request
+
+import pokeapi
 
 app = Flask(__name__)
+logging.basicConfig(level=logging.INFO)
 
-POKEAPI_BASE_URL = "https://pokeapi.co/api/v2"
+# Allowed characters after normalization; anything else never reaches PokeAPI.
+VALID_QUERY = re.compile(r"^[a-z0-9-]{1,40}$")
+ASSET_HOST = "https://raw.githubusercontent.com"
+
+CSP = "; ".join([
+    "default-src 'self'",
+    f"img-src 'self' {ASSET_HOST}",
+    f"media-src {ASSET_HOST}",
+    "script-src 'self'",
+    "style-src 'self'",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+])
 
 
-@app.route('/pokemon/<string:pokemon_name>')
-def get_pokemon(pokemon_name):
-    response = requests.get(f"{POKEAPI_BASE_URL}/pokemon/{pokemon_name.lower()}")
-    
-    if response.status_code == 200:
-        pokemon_data = response.json()
-        result = {
-            "name": pokemon_data["name"],
-            "weight": pokemon_data["weight"],
-            "height": pokemon_data["height"],
-            "types": [t["type"]["name"] for t in pokemon_data["types"]],
-            "abilities": [a["ability"]["name"] for a in pokemon_data["abilities"]],
-            "sprite": pokemon_data["sprites"]["front_default"],
-            "stats": {stat["stat"]["name"]: stat["base_stat"] for stat in pokemon_data["stats"]},
-        }
-        return jsonify(result)
-    else:
-        return jsonify({"error": "Pokemon not found"}), 404
+@app.after_request
+def security_headers(resp):
+    resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return resp
 
-@app.route('/')
+
+def _cached(resp, seconds=86400):
+    resp.headers["Cache-Control"] = f"public, max-age={seconds}"
+    return resp
+
+
+@app.route("/")
 def index():
-    return render_template('index.html')
+    return render_template("index.html")
 
-if __name__ == '__main__':
+
+@app.route("/api/pokemon/<path:query>")
+def pokemon(query):
+    slug = pokeapi.normalize(query)
+    if not VALID_QUERY.match(slug):
+        return jsonify(error="Search by Pokémon name or Pokédex number."), 400
+    try:
+        return _cached(jsonify(pokeapi.get_card(slug)))
+    except pokeapi.NotFound as e:
+        suggestions = e.args[0] if e.args and isinstance(e.args[0], list) else []
+        return jsonify(error="Pokémon not found", suggestions=suggestions), 404
+    except pokeapi.UpstreamError:
+        app.logger.exception("PokeAPI request failed for %s", slug)
+        return jsonify(error="PokeAPI is unavailable right now. Try again in a moment."), 502
+
+
+@app.route("/api/search")
+def search():
+    q = request.args.get("q", "")
+    if len(q) > 40:
+        return jsonify(results=[])
+    try:
+        return _cached(jsonify(results=pokeapi.search(q)), seconds=3600)
+    except pokeapi.UpstreamError:
+        app.logger.exception("PokeAPI search index unavailable")
+        return jsonify(results=[]), 502
+
+
+if __name__ == "__main__":
     app.run(debug=True)

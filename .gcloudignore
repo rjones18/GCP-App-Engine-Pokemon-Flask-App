@@ -1,0 +1,12 @@
+# Only ship what the app needs to App Engine.
+.gcloudignore
+.git/
+.gitignore
+.github/
+__pycache__/
+*.pyc
+venv/
+.venv/
+test_app.py
+README.md
+docs/
