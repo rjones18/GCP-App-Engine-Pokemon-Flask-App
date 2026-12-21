@@ -1,10 +1,21 @@
-# Tests on every pull request. Deployment is handled by Cloud Build (cloudbuild.yaml).
+# Tests on every pull request. Pushes to main also deploy to App Engine:
+#
+# 1. Python + JavaScript tests and a dependency audit
+# 2. Deploy a new App Engine version with NO traffic
+# 3. Smoke-test that version on its own URL
+# 4. Shift all traffic to it (a failed smoke test stops the job before this)
+# 5. Delete older versions created by this pipeline (keeps the newest 3; never touches others)
+#
+# Auth is keyless: GitHub's OIDC token is exchanged through Workload Identity Federation for
+# gha-pokedex-deploy, which can only deploy App Engine versions that run as pokedex-runtime.
+# Only runs on main can impersonate it.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,6 +23,10 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PROJECT_ID: alert-flames-286515
+  SITE_URL: https://pythonapp.reggietestgcpdomain.com
 
 jobs:
   test:
@@ -30,3 +45,59 @@ jobs:
       - name: JavaScript tests (stat formulas, shared helpers)
         run: node --test tests/stats.test.js tests/common.test.js
       - run: pip-audit -r requirements.txt
+
+  deploy:
+    name: Deploy, smoke-test and promote
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # lets the job request the OIDC token that WIF exchanges
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version name
+        run: echo "VERSION=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy with no traffic
+        run: |
+          set -euo pipefail
+          gcloud app deploy app.yaml --project "$PROJECT_ID" --version "$VERSION" --no-promote --quiet
+          url=$(gcloud app versions describe "$VERSION" --service default --project "$PROJECT_ID" --format 'value(versionUrl)')
+          echo "VERSION_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Smoke test the new version
+        run: |
+          set -euo pipefail
+          echo "Smoke testing $VERSION_URL"
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$VERSION_URL/" -o /dev/null
+          curl -fsS --retry 3 --retry-all-errors "$VERSION_URL/api/pokemon/pikachu" | grep -q '"name":"pikachu"'
+          curl -fsS --retry 3 --retry-all-errors "$VERSION_URL/api/team?members=garchomp" | grep -q '"form":"garchomp"'
+          curl -fsS "$VERSION_URL/static/data/pokedex-index.json" -o /dev/null
+          curl -fsS -I "$VERSION_URL/" | grep -qi '^content-security-policy:'
+
+      - name: Promote
+        run: gcloud app services set-traffic default --splits "$VERSION=1" --project "$PROJECT_ID" --quiet
+
+      - name: Verify live site
+        run: curl -fsS --retry 3 --retry-all-errors "$SITE_URL/api/pokemon/1" | grep -q '"name":"bulbasaur"'
+
+      - name: Prune old versions
+        run: |
+          set -euo pipefail
+          # Only versions this pipeline created (sha-*) with no traffic; keep the newest 3 for rollback.
+          gcloud app versions list --service default --project "$PROJECT_ID" \
+            --filter 'version.id ~ ^sha- AND traffic_split=0' --sort-by '~version.createTime' \
+            --format 'value(version.id)' | tail -n +4 \
+            | xargs -r gcloud app versions delete --service default --project "$PROJECT_ID" --quiet
